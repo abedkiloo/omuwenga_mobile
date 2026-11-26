@@ -74,6 +74,7 @@ class Expense {
     this.approvedByName,
     this.createdAt,
     this.updatedAt,
+    this.isClaim = false,
   });
 
   final int id;
@@ -98,6 +99,9 @@ class Expense {
   final String? approvedByName;
   final String? createdAt;
   final String? updatedAt;
+
+  /// True when a staff member claimed this spend.
+  final bool isClaim;
 
   bool get hasImage => (imageUrl ?? '').trim().isNotEmpty;
 
@@ -139,6 +143,7 @@ class Expense {
       approvedByName: json['approved_by_name']?.toString(),
       createdAt: json['created_at']?.toString(),
       updatedAt: json['updated_at']?.toString(),
+      isClaim: json['is_claim'] == true,
     );
   }
 

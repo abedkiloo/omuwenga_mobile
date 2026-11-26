@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/format/money.dart';
+import '../../../design_system/chrome/notes_field.dart';
 import '../../../core/media/image_upload_guard.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../design_system/design_system.dart';
@@ -162,6 +163,7 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
       initialDate: initial,
       firstDate: DateTime.now().subtract(const Duration(days: 3650)),
       lastDate: DateTime.now(),
+      initialEntryMode: DatePickerEntryMode.calendar,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -559,16 +561,11 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
                   ],
                 ],
                 const SizedBox(height: 16),
-                TextField(
+                notesField(
                   key: const Key('settle_notes'),
                   controller: _notes,
-                  textCapitalization: TextCapitalization.sentences,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Notes',
-                    hintText: 'Optional — e.g. duka closed, partial visit',
-                    border: OutlineInputBorder(),
-                  ),
+                  label: 'Notes',
+                  hint: 'Optional — e.g. duka closed, partial visit',
                   onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 16),

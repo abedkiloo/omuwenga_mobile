@@ -47,6 +47,8 @@ class CatalogProduct {
 
   /// Shown on the product row until that delivery has a selling price.
   static const newSalePriceUnsetLabel = 'New sale price has not been set';
+  static const pricedStockCanBeSold =
+      'You can sell the pieces that already have a price. New sale price has not been set.';
 
   bool get isUnavailable =>
       !hasVariants && trackStock && (stockQuantity == null || stockQuantity! <= 0);

@@ -9,6 +9,7 @@ import '../../../core/media/image_upload_guard.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../design_system/buttons/cb_primary_button.dart';
 import '../../../design_system/chrome/cb_bounded_sheet.dart';
+import '../../../design_system/chrome/notes_field.dart';
 import '../../../design_system/chrome/cb_surface_card.dart';
 import '../../../design_system/states/async_states.dart';
 import '../../auth/application/auth_controller.dart';
@@ -17,6 +18,12 @@ import '../../expenses/application/expenses_controller.dart';
 import '../application/daily_notes_controllers.dart';
 import '../domain/approval_return.dart';
 import '../domain/daily_note.dart';
+
+bool _reviewEnabled(WidgetRef ref) {
+  final features = ref.watch(authControllerProvider).session?.features;
+  if (features == null) return true;
+  return features.isEnabled('daily_notes', 'note_review');
+}
 
 bool _canAssign(AuthSession? session) {
   if (session == null) return false;
@@ -395,6 +402,15 @@ class _NoteBoardColumn extends ConsumerWidget {
                                   spacing: 6,
                                   runSpacing: 4,
                                   children: [
+                                    if (note.needsReview)
+                                      Text(
+                                        'Needs review',
+                                        key: Key('note_review_waiting_${note.id}'),
+                                        style: const TextStyle(
+                                          color: AppColors.mutedForeground,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                     if (carriedOverLabel(note.daysCarriedOver)
                                         .isNotEmpty)
                                       Chip(
@@ -482,6 +498,14 @@ class _NoteDetailSheet extends ConsumerWidget {
           ).textTheme.bodySmall?.copyWith(color: AppColors.mutedForeground),
         ),
         const SizedBox(height: 16),
+        if (_reviewEnabled(ref) && note.isDone)
+          _NoteReviewBox(
+            note: note,
+            userId: userId,
+            canAsk: viewAll ||
+                userId == note.authorId ||
+                userId == note.assignedToId,
+          ),
         if (note.requiresSaleFix)
           CbPrimaryButton(
             key: const Key('daily_note_open_sale'),
@@ -529,6 +553,122 @@ class _NoteDetailSheet extends ConsumerWidget {
               child: const Text('Edit note'),
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _NoteReviewBox extends ConsumerStatefulWidget {
+  const _NoteReviewBox({
+    required this.note,
+    required this.userId,
+    required this.canAsk,
+  });
+
+  final DailyNote note;
+  final int? userId;
+  final bool canAsk;
+
+  @override
+  ConsumerState<_NoteReviewBox> createState() => _NoteReviewBoxState();
+}
+
+class _NoteReviewBoxState extends ConsumerState<_NoteReviewBox> {
+  final _comment = TextEditingController();
+  int? _personId;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.canAsk) {
+      Future.microtask(
+        () => ref.read(dailyNotesProvider.notifier).loadReviewers(),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final note = widget.note;
+    final reviewers = ref.watch(dailyNotesProvider).reviewers;
+    final acting = ref.watch(dailyNotesProvider).acting;
+    NoteReview? mine;
+    for (final row in note.reviews) {
+      if (row.reviewerId == widget.userId && row.isPending) {
+        mine = row;
+        break;
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final row in note.reviews)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              row.isPending
+                  ? '${row.reviewerName} · Needs review'
+                  : '${row.reviewerName} · Reviewed${row.comment.isEmpty ? '' : ' · ${row.comment}'}',
+            ),
+          ),
+        if (mine != null) ...[
+          TextField(
+            key: Key('note_review_comment_${note.id}'),
+            controller: _comment,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'What you saw',
+              isDense: true,
+            ),
+          ),
+          OutlinedButton(
+            key: Key('note_review_finish_${note.id}'),
+            onPressed: acting
+                ? null
+                : () async {
+                    final ok = await ref
+                        .read(dailyNotesProvider.notifier)
+                        .completeReview(note.id, mine!.id, _comment.text);
+                    if (ok && context.mounted) Navigator.pop(context, true);
+                  },
+            child: const Text('Mark reviewed'),
+          ),
+        ],
+        if (widget.canAsk && reviewers.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            key: Key('note_review_person_${note.id}'),
+            initialValue: _personId,
+            decoration: const InputDecoration(
+              labelText: 'Ask someone to review',
+              isDense: true,
+            ),
+            items: [
+              for (final person in reviewers)
+                DropdownMenuItem(value: person.id, child: Text(person.displayName)),
+            ],
+            onChanged: (value) => setState(() => _personId = value),
+          ),
+          OutlinedButton(
+            key: Key('note_review_ask_${note.id}'),
+            onPressed: acting || _personId == null
+                ? null
+                : () async {
+                    final ok = await ref
+                        .read(dailyNotesProvider.notifier)
+                        .requestReview(note.id, _personId!);
+                    if (ok && context.mounted) Navigator.pop(context, true);
+                  },
+            child: const Text('Ask them to review'),
+          ),
+        ],
+        const SizedBox(height: 12),
       ],
     );
   }
@@ -635,11 +775,10 @@ class _NoteEditorSheetState extends ConsumerState<_NoteEditorSheet> {
                   labelText: 'Title (optional)',
                 ),
               ),
-              TextField(
+              notesField(
                 key: const Key('daily_note_content'),
                 controller: _content,
-                maxLines: 4,
-                decoration: const InputDecoration(labelText: 'Note'),
+                label: 'Note',
               ),
               const SizedBox(height: 8),
               ListTile(

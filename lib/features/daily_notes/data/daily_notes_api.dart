@@ -41,6 +41,57 @@ class DailyNotesApi {
     return _getList('daily-notes/notes/roles/', DailyRoleOption.fromJson);
   }
 
+  /// People who can be asked to look at a finished note, excluding the caller.
+  ///
+  /// [query] is 0–80 characters of a name. Blank returns the first page.
+  ///
+  /// Returns id and display name only. A failure message is not given a phone.
+  Future<Result<List<DailyStaffOption>>> reviewers({String query = ''}) {
+    final term = query.trim();
+    final safe = term.length > 80 ? term.substring(0, 80) : term;
+    final path = safe.isEmpty
+        ? 'daily-notes/notes/reviewers/'
+        : 'daily-notes/notes/reviewers/?q=${Uri.encodeQueryComponent(safe)}';
+    return _getList(path, DailyStaffOption.fromJson);
+  }
+
+  /// Ask 1–5 colleagues to review a finished note.
+  ///
+  /// [id] is the note. [userIds] holds 1–5 staff ids, each 1 or greater.
+  ///
+  /// Returns the updated note, or the server message.
+  Future<Result<DailyNote>> requestReview(int id, List<int> userIds) {
+    final ids = [
+      for (final userId in userIds)
+        if (userId > 0) userId,
+    ].take(5).toList();
+    return _sendMap(
+      'daily-notes/notes/$id/request-review/',
+      {'user_ids': ids},
+      DailyNote.fromJson,
+      'Could not ask for a review',
+    );
+  }
+
+  /// The person who was asked marks the note reviewed.
+  ///
+  /// [noteId] and [reviewId] are positive ids. [comment] is 0–500 characters.
+  ///
+  /// Returns the updated note, or the server message.
+  Future<Result<DailyNote>> completeReview(
+    int noteId,
+    int reviewId,
+    String comment,
+  ) {
+    final text = comment.trim();
+    return _sendMap(
+      'daily-notes/notes/$noteId/reviews/$reviewId/complete/',
+      {'comment': text.length > 500 ? text.substring(0, 500) : text},
+      DailyNote.fromJson,
+      'Could not mark this reviewed',
+    );
+  }
+
   Future<Result<DailyNote>> createNote(
     Map<String, dynamic> body, {
     List<int>? imageBytes,

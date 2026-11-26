@@ -72,10 +72,10 @@ class PermissionSet {
   bool get canPlaceVisitOrders =>
       canAccessPos || canViewSales || has('sales', 'create');
 
-  /// Field sales list / pack queue — FE nav: dispatch.view.
+  /// Field orders pack queue — FE nav: Field → Field orders (dispatch.view).
   bool get canDispatch => has('dispatch', 'view');
 
-  /// Mark ready / assign — FE Field sales: dispatch.update.
+  /// Mark ready / assign — FE Field orders: dispatch.update.
   bool get canUpdateDispatch => has('dispatch', 'update');
 
   bool get canAccessDelivery =>
@@ -104,16 +104,25 @@ class PermissionSet {
 
   bool get canViewExpenses => has('expenses', 'view');
   bool get canCreateExpenses => has('expenses', 'create');
+
+  /// File a claim for money this person spent.
+  bool get canClaimExpenses => has('expenses', 'claim');
+
+  /// Approve or return someone else's expense claim.
+  bool get canDecideExpenseClaims => has('expenses', 'claim_approve');
   bool get canUpdateExpenses => has('expenses', 'update');
   bool get canDeleteExpenses => has('expenses', 'delete');
 
   /// See a field load, sell from it, and submit the return count.
   bool get canViewFieldLoad => has('agents', 'field_load');
 
+  /// Write a field load for yourself (awaits manager approval unless you can approve).
+  bool get canIssueFieldLoad => has('agents', 'field_load_issue');
+
   /// Shared call centre. Field Sales do not receive this permission.
   bool get canUseCallBook => has('customers', 'call_book');
 
-  /// Accept or send back a return count.
+  /// Approve written quantities or accept/send back a return count.
   bool get canApproveFieldLoad => has('agents', 'field_load_approve');
 
   bool get isEmpty => _keys.isEmpty;

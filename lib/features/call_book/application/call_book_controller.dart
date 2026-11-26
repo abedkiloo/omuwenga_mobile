@@ -14,19 +14,40 @@ class CallBookView {
     this.book,
     this.weekday = 0,
     this.page = 1,
+    this.search = '',
     this.loading = false,
     this.error = '',
     this.booted = false,
+    this.tab = 'list',
+    this.dayLog,
+    this.dayLogDate = '',
+    this.dayLogLoading = false,
+    this.dayLogError = '',
   });
 
   final CallBookPageData? book;
   final int weekday;
   final int page;
+  final String search;
   final bool loading;
   final String error;
   final bool booted;
 
-  List<CallBookRow> get rows => visibleCallRows(book?.results ?? const []);
+  /// `list` for the working queue, or `day-log` for who called.
+  final String tab;
+  final CallDayLog? dayLog;
+
+  /// `YYYY-MM-DD` for the who-called view. Blank means today on the server.
+  final String dayLogDate;
+  final bool dayLogLoading;
+  final String dayLogError;
+
+  /// Customers on this page. A search keeps called customers in the list.
+  List<CallBookRow> get rows {
+    final results = book?.results ?? const <CallBookRow>[];
+    if (search.trim().isNotEmpty) return results;
+    return visibleCallRows(results);
+  }
 
   int get total => book?.count ?? rows.length;
 
@@ -39,17 +60,30 @@ class CallBookView {
     CallBookPageData? book,
     int? weekday,
     int? page,
+    String? search,
     bool? loading,
     String? error,
     bool? booted,
+    String? tab,
+    CallDayLog? dayLog,
+    String? dayLogDate,
+    bool? dayLogLoading,
+    String? dayLogError,
+    bool clearDayLog = false,
   }) {
     return CallBookView(
       book: book ?? this.book,
       weekday: weekday ?? this.weekday,
       page: page ?? this.page,
+      search: search ?? this.search,
       loading: loading ?? this.loading,
       error: error ?? this.error,
       booted: booted ?? this.booted,
+      tab: tab ?? this.tab,
+      dayLog: clearDayLog ? null : (dayLog ?? this.dayLog),
+      dayLogDate: dayLogDate ?? this.dayLogDate,
+      dayLogLoading: dayLogLoading ?? this.dayLogLoading,
+      dayLogError: dayLogError ?? this.dayLogError,
     );
   }
 }
@@ -72,6 +106,7 @@ class CallBookController extends Notifier<CallBookView> {
     final result = await ref.read(callBookApiProvider).fetch(
           weekday: requestedDay,
           page: requestedPage,
+          search: state.search,
         );
     await result.when(
       success: (book) async {
@@ -121,6 +156,20 @@ class CallBookController extends Notifier<CallBookView> {
     await load();
   }
 
+  /// Find a customer by name, phone, or code.
+  ///
+  /// [value] is trimmed to 100 characters. Blank returns to the day list.
+  /// The page goes back to 1.
+  ///
+  /// Returns when that search has loaded.
+  Future<void> setSearch(String value) async {
+    final trimmed = value.trim();
+    final next = trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
+    if (next == state.search) return;
+    state = state.copyWith(search: next, page: 1, booted: true);
+    await load();
+  }
+
   /// Show another page of the same day.
   ///
   /// [page] below 1 becomes 1.
@@ -129,6 +178,60 @@ class CallBookController extends Notifier<CallBookView> {
   Future<void> setPage(int page) async {
     state = state.copyWith(page: page < 1 ? 1 : page, booted: true);
     await load();
+  }
+
+  /// Switch between the working list and who called.
+  ///
+  /// [tab] is `list` or `day-log`. Opening who-called loads that day.
+  ///
+  /// Returns when the selected view is ready.
+  Future<void> setTab(String tab) async {
+    final next = tab == 'day-log' ? 'day-log' : 'list';
+    state = state.copyWith(tab: next, dayLogError: '');
+    if (next == 'day-log') {
+      await loadDayLog();
+    }
+  }
+
+  /// Change the who-called calendar day.
+  ///
+  /// [date] is `YYYY-MM-DD` or blank for today. Reloads the day log.
+  ///
+  /// Returns when the log has loaded.
+  Future<void> setDayLogDate(String date) async {
+    final trimmed = date.trim();
+    final next = trimmed.length > 10 ? trimmed.substring(0, 10) : trimmed;
+    state = state.copyWith(dayLogDate: next);
+    await loadDayLog();
+  }
+
+  /// Reload who called on [CallBookView.dayLogDate].
+  ///
+  /// Blank date asks the server for today. Does not change the working list.
+  ///
+  /// Returns when the request finishes.
+  Future<void> loadDayLog() async {
+    state = state.copyWith(dayLogLoading: true, dayLogError: '');
+    final result = await ref.read(callBookApiProvider).dayLog(
+          date: state.dayLogDate,
+        );
+    result.when(
+      success: (log) {
+        state = state.copyWith(
+          dayLog: log,
+          dayLogLoading: false,
+          dayLogError: '',
+          dayLogDate: state.dayLogDate.isEmpty ? log.day : state.dayLogDate,
+        );
+      },
+      failure: (error, _) {
+        state = state.copyWith(
+          dayLogLoading: false,
+          dayLogError: '$error',
+          clearDayLog: true,
+        );
+      },
+    );
   }
 }
 

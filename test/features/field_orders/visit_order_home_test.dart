@@ -25,7 +25,7 @@ void main() {
     expect(find.byKey(const Key('home_primary_cta')), findsOneWidget);
     expect(find.text('Start New Sale'), findsOneWidget);
     expect(find.byKey(const Key('home_visit_order')), findsOneWidget);
-    expect(find.text('Field sale'), findsOneWidget);
+    expect(find.text('Field order'), findsOneWidget);
 
     final deliveryOnly = AuthSession(
       user: const AuthUser(
@@ -53,6 +53,22 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('more_visit_order')), findsNothing);
+  });
+
+  testWidgets('manager more sheet uses Field order and Field orders labels', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: seedOverrides(managerSession()),
+        child: const MaterialApp(home: MorePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('New field order'), findsOneWidget);
+    expect(find.text('Field orders'), findsOneWidget);
+    expect(find.text('New field sale'), findsNothing);
+    expect(find.text('Field sales'), findsNothing);
   });
 
   testWidgets('router redirects visit order without sales/pos', (tester) async {

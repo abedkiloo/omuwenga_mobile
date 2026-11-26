@@ -15,6 +15,7 @@ class DailyNotesState {
     this.notes = const [],
     this.tasks = const [],
     this.staff = const [],
+    this.reviewers = const [],
     this.roles = const [],
     this.loading = false,
     this.acting = false,
@@ -25,6 +26,7 @@ class DailyNotesState {
   final List<DailyNote> notes;
   final List<DailyTaskItem> tasks;
   final List<DailyStaffOption> staff;
+  final List<DailyStaffOption> reviewers;
   final List<DailyRoleOption> roles;
   final bool loading;
   final bool acting;
@@ -35,6 +37,7 @@ class DailyNotesState {
     List<DailyNote>? notes,
     List<DailyTaskItem>? tasks,
     List<DailyStaffOption>? staff,
+    List<DailyStaffOption>? reviewers,
     List<DailyRoleOption>? roles,
     bool? loading,
     bool? acting,
@@ -46,6 +49,7 @@ class DailyNotesState {
       notes: notes ?? this.notes,
       tasks: tasks ?? this.tasks,
       staff: staff ?? this.staff,
+      reviewers: reviewers ?? this.reviewers,
       roles: roles ?? this.roles,
       loading: loading ?? this.loading,
       acting: acting ?? this.acting,
@@ -230,6 +234,68 @@ class DailyNotesController extends StateNotifier<DailyNotesState> {
       notes: [
         for (final n in state.notes)
           if (n.id == id) updated else n,
+      ],
+    );
+    return true;
+  }
+
+  /// Load colleagues who can review a finished note.
+  ///
+  /// Stores at most the list the server returns. A failure leaves the
+  /// previous list and sets [DailyNotesState.error].
+  ///
+  /// Returns when the request finishes.
+  Future<void> loadReviewers() async {
+    final result = await _api.reviewers();
+    if (result.isFailure) {
+      state = state.copyWith(error: (result as Failure).error.toString());
+      return;
+    }
+    state = state.copyWith(reviewers: result.getOrThrow());
+  }
+
+  /// Ask one colleague to review a finished note.
+  ///
+  /// [noteId] is the note. [userId] is the colleague, 1 or greater.
+  ///
+  /// Returns true when the note was updated.
+  Future<bool> requestReview(int noteId, int userId) async {
+    if (userId < 1) return false;
+    state = state.copyWith(acting: true, clearError: true);
+    final result = await _api.requestReview(noteId, [userId]);
+    return _replaceNote(noteId, result);
+  }
+
+  /// Mark the review that was asked of the signed-in person.
+  ///
+  /// [noteId] and [reviewId] are positive ids. [comment] is 0–500 characters.
+  ///
+  /// Returns true when the note was updated.
+  Future<bool> completeReview(int noteId, int reviewId, String comment) async {
+    state = state.copyWith(acting: true, clearError: true);
+    final result = await _api.completeReview(noteId, reviewId, comment);
+    return _replaceNote(noteId, result);
+  }
+
+  /// Swap one note after a successful write.
+  ///
+  /// [id] is the note that was changed. [result] is the server result.
+  ///
+  /// Returns true on success. A failure stores the message and returns false.
+  bool _replaceNote(int id, Result<DailyNote> result) {
+    if (result.isFailure) {
+      state = state.copyWith(
+        acting: false,
+        error: (result as Failure).error.toString(),
+      );
+      return false;
+    }
+    final updated = result.getOrThrow();
+    state = state.copyWith(
+      acting: false,
+      notes: [
+        for (final note in state.notes)
+          if (note.id == id) updated else note,
       ],
     );
     return true;

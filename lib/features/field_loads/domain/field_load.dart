@@ -48,6 +48,11 @@ class FieldLoad {
     this.unitsTaken = 0,
     this.unitsSold = 0,
     this.issuedAt = '',
+    this.reviewNote = '',
+    this.sales = const [],
+    this.cash = '0.00',
+    this.mpesa = '0.00',
+    this.credit = '0.00',
   });
 
   final int id;
@@ -62,13 +67,23 @@ class FieldLoad {
   /// ISO timestamp from the server. Empty when the load has no issue time.
   final String issuedAt;
 
+  /// Manager note when the written load or return count was sent back.
+  final String reviewNote;
+
+  /// Completed sales on this load, newest first from the API, 0–500.
+  final List<FieldLoadSale> sales;
+
   /// Sale totals on this load, as a decimal string. Empty becomes `0.00`.
   final String expected;
   final String collected;
+  final String cash;
+  final String mpesa;
+  final String credit;
 
   bool get isOpen => status == 'open';
   bool get isPending => status == 'pending_review';
   bool get isAwaitingIssue => status == 'awaiting_issue';
+  bool get isIssueRejected => status == 'issue_rejected';
 
   factory FieldLoad.fromJson(Map<String, dynamic> json) {
     final rawLines = json['lines'];
@@ -77,6 +92,15 @@ class FieldLoad {
       for (final item in rawLines) {
         if (item is Map) {
           lines.add(FieldLoadLine.fromJson(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+    final rawSales = json['sales'];
+    final sales = <FieldLoadSale>[];
+    if (rawSales is List) {
+      for (final item in rawSales) {
+        if (item is Map) {
+          sales.add(FieldLoadSale.fromJson(Map<String, dynamic>.from(item)));
         }
       }
     }
@@ -89,13 +113,81 @@ class FieldLoad {
       lines: lines,
       expected: (moneyMap['expected'] ?? '0.00').toString(),
       collected: (moneyMap['collected'] ?? '0.00').toString(),
+      cash: (moneyMap['cash'] ?? '0.00').toString(),
+      mpesa: (moneyMap['mpesa'] ?? '0.00').toString(),
+      credit: (moneyMap['credit'] ?? '0.00').toString(),
       reference: (json['reference'] ?? '').toString(),
       displayStatus: (json['display_status'] ?? '').toString(),
       unitsTaken: int.tryParse('${json['units_taken'] ?? 0}') ?? 0,
       unitsSold: int.tryParse('${json['units_sold'] ?? 0}') ?? 0,
       issuedAt: (json['issued_at'] ?? '').toString(),
+      reviewNote: (json['review_note'] ?? '').toString(),
+      sales: sales,
     );
   }
+}
+
+/// One sale recorded against a field load (completed or waiting approval).
+class FieldLoadSale {
+  const FieldLoadSale({
+    required this.id,
+    required this.saleNumber,
+    required this.total,
+    required this.amountPaid,
+    required this.paymentMethod,
+    this.customerName = '',
+    this.status = 'completed',
+  });
+
+  final int id;
+  final String saleNumber;
+  final String total;
+  final String amountPaid;
+  final String paymentMethod;
+  final String customerName;
+
+  /// ``completed`` or ``pending_approval``. Empty becomes ``completed``.
+  final String status;
+
+  bool get isAwaitingApproval => status == 'pending_approval';
+
+  factory FieldLoadSale.fromJson(Map<String, dynamic> json) {
+    final rawStatus = (json['status'] ?? 'completed').toString();
+    return FieldLoadSale(
+      id: int.tryParse('${json['id']}') ?? 0,
+      saleNumber: (json['sale_number'] ?? '').toString(),
+      total: (json['total'] ?? '0.00').toString(),
+      amountPaid: (json['amount_paid'] ?? '0.00').toString(),
+      paymentMethod: (json['payment_method'] ?? '').toString(),
+      customerName: (json['customer_name'] ?? '').toString(),
+      status: rawStatus.isEmpty ? 'completed' : rawStatus,
+    );
+  }
+}
+
+/// Whether this load has recorded any sales yet.
+///
+/// Prefers [FieldLoad.sales], then [FieldLoad.unitsSold], then line sold qty.
+bool fieldLoadHasSales(FieldLoad? load) {
+  if (load == null) return false;
+  if (load.sales.isNotEmpty) return true;
+  if (load.unitsSold > 0) return true;
+  return load.lines.any((line) => line.sold > 0);
+}
+
+/// Empty-state sentence when a load has no sales.
+///
+/// Returns empty when there are sales. Open loads say "yet"; closed loads do not.
+String fieldLoadNoSalesLabel(FieldLoad? load) {
+  if (fieldLoadHasSales(load)) return '';
+  if (load?.isOpen == true) return 'No sales yet on this load.';
+  return 'No sales on this load.';
+}
+
+/// Whether [paymentMethod] is a debt / on-account tender.
+bool fieldLoadPaymentIsDebt(String paymentMethod) {
+  final method = paymentMethod.trim().toLowerCase();
+  return method == 'debt' || method == 'credit' || method == 'on_account';
 }
 
 /// One product on a load.
@@ -161,13 +253,14 @@ class FieldLoadLine {
   }
 }
 
-/// Body for recording a sale that is already on the load.
+/// Body for one product already on the load.
 ///
 /// [quantity] must be a whole number from 1 to the unsold remainder.
 /// [amountPaid] is a decimal string, 0 through the sale total. [customerId]
 /// is required when the sale is not fully paid. [paymentMethod] is `cash`,
-/// `mpesa`, or `credit`. Returns a map the API accepts. Does not
-/// change shop stock, and does not create a field order.
+/// `mpesa`, or `debt` (`credit` / `on_account` aliases still work). Returns
+/// a map the API accepts. Does not change shop stock, and does not create a
+/// field order. A sale of several products uses [fieldLoadSellLinesBody].
 Map<String, dynamic> fieldLoadSellBody({
   required int productId,
   int? variantId,
@@ -177,13 +270,37 @@ Map<String, dynamic> fieldLoadSellBody({
   String paymentMethod = 'cash',
   String clientChannel = 'mobile',
 }) {
+  final method = fieldLoadPaymentIsDebt(paymentMethod) ? 'debt' : paymentMethod;
   return {
     'product_id': productId,
     'variant_id': ?variantId,
     'quantity': quantity,
     'customer_id': customerId,
-    'amount_paid': amountPaid,
-    'payment_method': paymentMethod,
+    'amount_paid': fieldLoadPaymentIsDebt(method) ? '0' : amountPaid,
+    'payment_method': method,
+    'client_channel': clientChannel,
+  };
+}
+
+/// Body for one sale that takes several products already on the load.
+///
+/// [lines] holds 1–40 maps, each with `product_id`, `quantity` from 1 to
+/// the unsold remainder, and `variant_id` when the load line has one.
+/// [amountPaid] covers the whole sale. [customerId] is required when the
+/// sale is not fully paid or the method is debt. Does not change shop stock.
+Map<String, dynamic> fieldLoadSellLinesBody({
+  required List<Map<String, dynamic>> lines,
+  int? customerId,
+  required String amountPaid,
+  String paymentMethod = 'cash',
+  String clientChannel = 'mobile',
+}) {
+  final method = fieldLoadPaymentIsDebt(paymentMethod) ? 'debt' : paymentMethod;
+  return {
+    'lines': lines.take(40).toList(),
+    'customer_id': customerId,
+    'amount_paid': fieldLoadPaymentIsDebt(method) ? '0' : amountPaid,
+    'payment_method': method,
     'client_channel': clientChannel,
   };
 }
@@ -194,4 +311,18 @@ Map<String, dynamic> fieldLoadSellBody({
 int? fieldLoadMissing({required int taken, required int sold, int? returned}) {
   if (returned == null) return null;
   return taken - sold - returned;
+}
+
+/// Body to create or revise a field load.
+///
+/// [agentId] is the carrier login id (own id for Field Sales). [lines] holds
+/// 1–40 maps with `product_id` and whole `quantity` from 1 to 100000.
+Map<String, dynamic> fieldLoadIssueBody({
+  required int agentId,
+  required List<Map<String, dynamic>> lines,
+}) {
+  return {
+    'agent_id': agentId,
+    'lines': lines.take(40).toList(),
+  };
 }

@@ -359,7 +359,7 @@ class _PosPageState extends ConsumerState<PosPage> {
     ref.read(cartControllerProvider.notifier).addProduct(product);
     if (product.newSalePriceUnset && showSnackbars && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(CatalogProduct.newSalePriceUnsetLabel)),
+        const SnackBar(content: Text(CatalogProduct.pricedStockCanBeSold)),
       );
     }
     await _clearSearchAfterSelect();
@@ -1551,7 +1551,7 @@ class _CatalogProductCard extends StatelessWidget {
               children: [
                 if (product.newSalePriceUnset)
                   Text(
-                    CatalogProduct.newSalePriceUnsetLabel,
+                    CatalogProduct.pricedStockCanBeSold,
                     key: Key('pos_price_unset_${product.id}'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: const Color(0xFFB45309),

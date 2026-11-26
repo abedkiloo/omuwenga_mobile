@@ -83,6 +83,10 @@ void main() {
         CatalogProduct.newSalePriceUnsetLabel,
         'New sale price has not been set',
       );
+      expect(
+        CatalogProduct.pricedStockCanBeSold,
+        contains('You can sell the pieces that already have a price'),
+      );
     });
   });
 

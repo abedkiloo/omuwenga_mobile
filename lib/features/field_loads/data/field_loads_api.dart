@@ -26,6 +26,26 @@ class FieldLoadsApi {
     return _decode('agents/field-loads/', (json) => FieldLoadBook.fromJson(json));
   }
 
+  /// Carrier roster for managers who issue for someone else.
+  ///
+  /// Returns `choose_employee` and up to 200 `{id, name}` rows. Agents who
+  /// can only write for themselves get themselves locked in.
+  Future<Result<Map<String, dynamic>>> agents() {
+    return _decode('agents/field-loads/agents/', (json) => json);
+  }
+
+  /// Write a new load. Sales agents wait for manager approval; managers open it.
+  ///
+  /// [body] needs `agent_id` and `lines` (1–40 `{product_id, quantity}`).
+  Future<Result<FieldLoad>> create(Map<String, dynamic> body) {
+    return _post('agents/field-loads/', body);
+  }
+
+  /// Resubmit a sent-back load with corrected quantities. Shop stock stays put.
+  Future<Result<FieldLoad>> reviseIssue(int loadId, Map<String, dynamic> body) {
+    return _post('agents/field-loads/$loadId/revise-issue/', body);
+  }
+
   /// Record [body] against an open load. [loadId] is a positive primary key.
   Future<Result<FieldLoad>> sell(int loadId, Map<String, dynamic> body) {
     return _post('agents/field-loads/$loadId/sell/', body);

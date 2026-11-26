@@ -53,7 +53,7 @@ class _DispatchQueuePageState extends ConsumerState<DispatchQueuePage> {
     final state = ref.watch(dispatchQueueProvider);
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Field sales')),
+      appBar: AppBar(title: const Text('Field orders')),
       body: state.loading && state.orders.isEmpty
           ? const LoadingState(label: 'Loading queue…')
           : state.error != null && state.orders.isEmpty

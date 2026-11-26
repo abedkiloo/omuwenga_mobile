@@ -198,6 +198,53 @@ class ExpensesController extends StateNotifier<ExpensesState> {
     return null;
   }
 
+  /// Send one claim for the signed-in employee.
+  ///
+  /// [amount] is the text the person typed, such as `250.00`. [description]
+  /// is 1–500 characters. [expenseDate] is `YYYY-MM-DD` or blank for today.
+  /// Returns null when the claim is saved, or a short error. Does not approve it.
+  Future<String?> claim({
+    required String amount,
+    required String description,
+    String expenseDate = '',
+  }) async {
+    state = state.copyWith(saving: true, clearError: true);
+    final result = await _api.claim({
+      'amount': amount.trim(),
+      'description': description.trim(),
+      if (expenseDate.trim().isNotEmpty) 'expense_date': expenseDate.trim(),
+      'payment_method': 'cash',
+    });
+    state = state.copyWith(saving: false);
+    if (result.isFailure) {
+      return result.when(
+        success: (_) => null,
+        failure: (e, _) => e.toString(),
+      );
+    }
+    await load();
+    return null;
+  }
+
+  /// Approve or return a claim this person is allowed to decide.
+  ///
+  /// [id] is the claim id, 1 or greater. [decision] is `approved` or
+  /// `rejected`. [reason] is required when returning, at most 300 characters.
+  /// Returns null on success, or a short error.
+  Future<String?> decideClaim(int id, String decision, {String reason = ''}) async {
+    state = state.copyWith(saving: true, clearError: true);
+    final result = await _api.decideClaim(id, decision, reason: reason);
+    state = state.copyWith(saving: false);
+    if (result.isFailure) {
+      return result.when(
+        success: (_) => null,
+        failure: (e, _) => e.toString(),
+      );
+    }
+    await load();
+    return null;
+  }
+
   Future<String?> approve(int id) async {
     state = state.copyWith(saving: true, clearError: true);
     final result = await _api.approve(id);

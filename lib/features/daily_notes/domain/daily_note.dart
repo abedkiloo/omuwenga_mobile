@@ -43,6 +43,7 @@ class DailyNote {
     this.assignedRoleName = '',
     this.daysCarriedOver = 0,
     this.imageUrl,
+    this.reviews = const [],
   });
 
   final int id;
@@ -63,6 +64,9 @@ class DailyNote {
   final String assignedRoleName;
   final int daysCarriedOver;
   final String? imageUrl;
+  final List<NoteReview> reviews;
+
+  bool get needsReview => reviews.any((row) => row.isPending);
 
   bool get hasImage => (imageUrl ?? '').trim().isNotEmpty;
 
@@ -100,8 +104,52 @@ class DailyNote {
       assignedRoleName: (json['assigned_role_name'] ?? '').toString(),
       daysCarriedOver: parseDaysCarriedOver(json['days_carried_over']),
       imageUrl: json['image_url']?.toString(),
+      reviews: parseNoteReviews(json['reviews']),
     );
   }
+}
+
+/// One person asked to look at a finished note.
+class NoteReview {
+  const NoteReview({
+    required this.id,
+    required this.reviewerId,
+    required this.reviewerName,
+    this.status = 'pending',
+    this.comment = '',
+  });
+
+  final int id;
+  final int reviewerId;
+  final String reviewerName;
+  final String status;
+  final String comment;
+
+  bool get isPending => status != 'reviewed';
+
+  factory NoteReview.fromJson(Map<String, dynamic> json) {
+    return NoteReview(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      reviewerId: (json['reviewer_id'] as num?)?.toInt() ?? 0,
+      reviewerName: (json['reviewer_name'] ?? '').toString(),
+      status: (json['status'] ?? 'pending').toString(),
+      comment: (json['comment'] ?? '').toString(),
+    );
+  }
+}
+
+/// At most five review rows. A missing or odd payload is an empty list.
+List<NoteReview> parseNoteReviews(Object? raw) {
+  if (raw is! List) return const [];
+  final rows = <NoteReview>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final row = NoteReview.fromJson(Map<String, dynamic>.from(item));
+    if (row.id < 1 || row.reviewerId < 1) continue;
+    rows.add(row);
+    if (rows.length >= 5) break;
+  }
+  return rows;
 }
 
 class DailyTaskItem {

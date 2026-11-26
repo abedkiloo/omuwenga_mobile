@@ -135,6 +135,14 @@ bool mobileMpesaScreenshotRequired(UserProfileSnapshot? profile) {
   return isSalesPersonnelProfile(profile);
 }
 
+/// Sales Personnel and Field Sales do not void a sale from the phone.
+///
+/// [profile] is the signed-in job. A blank name is not a sales agent.
+/// Returns true when Void / refund must stay hidden. No writes.
+bool salesAgentCannotVoidSale(UserProfileSnapshot profile) {
+  return isSalesPersonnelProfile(profile) || isFieldSalesProfile(profile);
+}
+
 /// True when the signed-in job is Field Sales (API scopes customers to ones they onboarded).
 bool isFieldSalesProfile(UserProfileSnapshot profile) {
   final display = (profile.roleDisplay ?? '').trim().toLowerCase();
@@ -162,6 +170,41 @@ bool sessionCanViewDeliveryHistory({
   if (_deliveryHistoryRoles.contains(name)) return true;
   if (profile.role == 'super_admin' || profile.role == 'admin') return true;
   return false;
+}
+
+/// Cost on a product or a size is typed only by a Super Admin.
+///
+/// [profile] is the signed-in person's role. [isSuperuser] is the Django flag.
+/// Returns true for that flag, the super_admin role, or the Super Admin name.
+/// A manager returns false. Seeing cost is [sessionMaySeeCost].
+bool sessionCanSetCost({
+  required UserProfileSnapshot profile,
+  bool isSuperuser = false,
+}) {
+  if (isSuperuser || profile.isSuperAdmin) return true;
+  if (profile.role == 'super_admin') return true;
+  return (profile.roleDisplay ?? '').trim() == 'Super Admin';
+}
+
+/// Same cost rule as the shop screens.
+///
+/// An admin or super admin may see cost. Any other job may see it only when
+/// [permissions] include `products.view_cost` or `reports.profit`. A manager
+/// and a sales person return false until that box is checked. No writes.
+bool sessionMaySeeCost({
+  required UserProfileSnapshot profile,
+  required PermissionSet permissions,
+  bool isSuperuser = false,
+}) {
+  if (isSuperuser || profile.isSuperAdmin) return true;
+  final role = profile.role.trim().toLowerCase();
+  if (role == 'admin' || role == 'super_admin') return true;
+  final name = (profile.roleDisplay ?? '').trim();
+  if (name == 'Super Admin' || name == 'Admin' || name == 'Administrator') {
+    return true;
+  }
+  return permissions.has('products', 'view_cost') ||
+      permissions.has('reports', 'profit');
 }
 
 bool sessionCanAdminReturnSale({

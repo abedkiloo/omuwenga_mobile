@@ -249,9 +249,20 @@ class StoreHomeDashboard extends ConsumerWidget {
         _HomeTool(
           key: const Key('home_visit_order'),
           icon: Icons.location_on_outlined,
-          label: 'Field sale',
-          description: 'Order on site',
+          label: 'Field order',
+          description: 'Order from the road',
           onTap: () => context.go(AppRoutes.siteVisit),
+        ),
+      );
+    }
+    if (canDispatch) {
+      tools.add(
+        _HomeTool(
+          key: const Key('home_dispatch'),
+          icon: Icons.inventory_2_outlined,
+          label: 'Field orders',
+          description: 'Pack & assign',
+          onTap: () => context.go(AppRoutes.dispatchQueue),
         ),
       );
     }
@@ -260,8 +271,8 @@ class StoreHomeDashboard extends ConsumerWidget {
         _HomeTool(
           key: const Key('home_field_load'),
           icon: Icons.inventory_outlined,
-          label: 'Field load',
-          description: 'What you carried out',
+          label: 'Field loads',
+          description: 'Stock you carry',
           onTap: () => context.go(AppRoutes.fieldLoads),
         ),
       );
@@ -274,17 +285,6 @@ class StoreHomeDashboard extends ConsumerWidget {
           label: 'Call centre',
           description: 'Ten shops at a time',
           onTap: () => context.go(AppRoutes.callBook),
-        ),
-      );
-    }
-    if (canDispatch) {
-      tools.add(
-        _HomeTool(
-          key: const Key('home_dispatch'),
-          icon: Icons.inventory_2_outlined,
-          label: 'Field sales',
-          description: 'Pack & assign',
-          onTap: () => context.go(AppRoutes.dispatchQueue),
         ),
       );
     }

@@ -111,10 +111,17 @@ List<_NavItem> _businessMoreNav({
         ),
       if (perms?.canPlaceVisitOrders ?? false)
         const _NavItem(
-          label: 'New field sale',
+          label: 'New field order',
           icon: Icons.shopping_bag_outlined,
           route: AppRoutes.siteVisit,
           key: Key('more_visit_order'),
+        ),
+      if (canViewFieldLoads)
+        const _NavItem(
+          label: 'Field loads',
+          icon: Icons.inventory_outlined,
+          route: AppRoutes.fieldLoads,
+          key: Key('more_field_load'),
         ),
       if (canViewDailySales)
         const _NavItem(
@@ -122,13 +129,6 @@ List<_NavItem> _businessMoreNav({
           icon: Icons.calendar_today_outlined,
           route: AppRoutes.dailySales,
           key: Key('more_daily_sales'),
-        ),
-      if (canViewFieldLoads)
-        const _NavItem(
-          label: 'Field load',
-          icon: Icons.inventory_outlined,
-          route: AppRoutes.fieldLoads,
-          key: Key('more_field_load'),
         ),
       if (perms?.canViewPayroll ?? false)
         const _NavItem(
@@ -149,17 +149,24 @@ List<_NavItem> _businessMoreNav({
       ),
     if (perms?.canPlaceVisitOrders ?? false)
       const _NavItem(
-        label: 'New field sale',
+        label: 'New field order',
         icon: Icons.shopping_bag_outlined,
         route: AppRoutes.siteVisit,
         key: Key('more_visit_order'),
       ),
     if (perms?.canDispatch ?? false)
       const _NavItem(
-        label: 'Field sales',
+        label: 'Field orders',
         icon: Icons.inventory_2_outlined,
         route: AppRoutes.dispatchQueue,
         key: Key('more_dispatch'),
+      ),
+    if (canViewFieldLoads)
+      const _NavItem(
+        label: 'Field loads',
+        icon: Icons.inventory_outlined,
+        route: AppRoutes.fieldLoads,
+        key: Key('more_field_load'),
       ),
     if ((perms?.canAccessDelivery ?? false) || canHistory)
       _NavItem(
@@ -174,13 +181,6 @@ List<_NavItem> _businessMoreNav({
         icon: Icons.calendar_today_outlined,
         route: AppRoutes.dailySales,
         key: Key('more_daily_sales'),
-      ),
-    if (canViewFieldLoads)
-      const _NavItem(
-        label: 'Field load',
-        icon: Icons.inventory_outlined,
-        route: AppRoutes.fieldLoads,
-        key: Key('more_field_load'),
       ),
     if (canUseCallBook)
       const _NavItem(
@@ -217,7 +217,8 @@ List<_NavItem> _businessMoreNav({
         route: AppRoutes.payroll,
         key: Key('more_payroll'),
       ),
-    if (perms?.canViewExpenses ?? false)
+    if ((perms?.canViewExpenses ?? false) ||
+        (perms?.canClaimExpenses ?? false))
       const _NavItem(
         label: 'Expenses',
         icon: Icons.payments_outlined,

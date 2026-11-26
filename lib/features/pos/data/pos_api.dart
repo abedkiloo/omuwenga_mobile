@@ -353,10 +353,16 @@ class PosApi {
     );
   }
 
-  /// Active variants for a parent product (`GET /products/variants/?product=`).
+  /// Active sizes for one product, including a size that still has no stock.
+  ///
+  /// Requests up to 200 rows, the API page cap, so a newly added size is not
+  /// dropped by the default page of 10.
+  ///
+  /// [productId] is the parent product, 1–2^31-1.
+  /// Returns the active rows, at most 200. A failed response is a [Failure].
   Future<Result<List<ProductVariant>>> fetchVariants(int productId) async {
     final response = await _client.get(
-      'products/variants/?product=$productId&is_active=true',
+      'products/variants/?product=$productId&is_active=true&page_size=200',
     );
     if (response.isFailure) {
       final f = response as Failure;

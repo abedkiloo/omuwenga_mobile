@@ -100,6 +100,7 @@ class _DeliveryRoutePageState extends ConsumerState<DeliveryRoutePage> {
       initialDate: parsed,
       firstDate: DateTime(2020),
       lastDate: DateTime.now(),
+      initialEntryMode: DatePickerEntryMode.calendar,
     );
     if (picked == null || !mounted) return;
     setState(() => _date = localIsoDate(picked));

@@ -10,13 +10,14 @@ import '../../customers/application/customers_controllers.dart';
 import '../../customers/domain/customer.dart';
 import '../application/field_loads_controller.dart';
 import '../domain/field_load.dart';
+import 'create_field_load_panel.dart';
 
 /// Field load on the phone.
 ///
 /// The open load is one screen of stock the agent is carrying. Recording a
-/// sale and counting the return are separate steps, so a small screen does
-/// not hide the action under a long list. A sale uses stock already on the
-/// load and does not take it off the shop shelf again.
+/// sale and counting the return are separate steps. One sale can include
+/// several products that are already on the load, with one payment. It does
+/// not take those units off the shop shelf again.
 class FieldLoadsPage extends ConsumerStatefulWidget {
   const FieldLoadsPage({super.key});
 
@@ -25,19 +26,22 @@ class FieldLoadsPage extends ConsumerStatefulWidget {
 }
 
 class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
-  final _qty = TextEditingController(text: '1');
   final _paid = TextEditingController();
   final _returns = <int, TextEditingController>{};
-  int? _lineId;
+  final _saleQty = <int, TextEditingController>{};
   CustomerSummary? _customer;
   String _payment = 'cash';
   String _panel = 'stock';
+  /// Field sale sub-step: choose products first, then payment.
+  String _salePhase = 'goods';
   bool _paidEdited = false;
   bool _busy = false;
 
   @override
   void dispose() {
-    _qty.dispose();
+    for (final controller in _saleQty.values) {
+      controller.dispose();
+    }
     _paid.dispose();
     for (final controller in _returns.values) {
       controller.dispose();
@@ -47,6 +51,15 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
 
   TextEditingController _controllerFor(int lineId) {
     return _returns.putIfAbsent(lineId, TextEditingController.new);
+  }
+
+  /// True when the book allows writing and no load is still open or waiting.
+  bool _canStartNewLoad(FieldLoadsState state) {
+    if (!(state.book?.canIssue ?? false)) return false;
+    final loads = state.book?.loads ?? const <FieldLoad>[];
+    return !loads.any(
+      (row) => row.isOpen || row.isAwaitingIssue || row.isPending || row.isIssueRejected,
+    );
   }
 
   Future<void> _run(Future<String?> Function() work, String success) async {
@@ -100,11 +113,28 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
 
   List<Widget> _stockStep(FieldLoadsState state, FieldLoad? load) {
     final theme = Theme.of(context);
+    if (_panel == 'create') {
+      return [
+        CreateFieldLoadPanel(
+          onDone: () => setState(() => _panel = 'stock'),
+          onCancel: () => setState(() => _panel = 'stock'),
+        ),
+      ];
+    }
+    if (_panel == 'revise' && load != null && load.isIssueRejected) {
+      return [
+        CreateFieldLoadPanel(
+          revise: load,
+          onDone: () => setState(() => _panel = 'stock'),
+          onCancel: () => setState(() => _panel = 'stock'),
+        ),
+      ];
+    }
     return [
-      Text('Field load', style: theme.textTheme.titleLarge),
+      Text('Field loads', style: theme.textTheme.titleLarge),
       const SizedBox(height: 4),
       Text(
-        'Sell what you are carrying, then bring the rest back.',
+        'Write a load for approval, sell what you carry, then bring the rest back.',
         style: theme.textTheme.bodyMedium,
       ),
       if (state.loading && state.book == null)
@@ -117,11 +147,19 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
           padding: const EdgeInsets.only(top: 12),
           child: Text(state.error!, style: TextStyle(color: theme.colorScheme.error)),
         ),
-      if (load == null && !state.loading)
-        const Padding(
-          padding: EdgeInsets.only(top: 24),
-          child: Text('No load is out. The shop issues stock before you leave.'),
+      if (!state.loading && _canStartNewLoad(state)) ...[
+        if (load == null)
+          const Padding(
+            padding: EdgeInsets.only(top: 24),
+            child: Text('No load is out yet. Write one for the manager to approve.'),
+          ),
+        const SizedBox(height: 16),
+        CbPrimaryButton(
+          key: const Key('field_load_create'),
+          label: 'Create field load',
+          onPressed: _busy ? null : () => setState(() => _panel = 'create'),
         ),
+      ],
       if ((state.book?.loads.length ?? 0) > 1)
         Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -154,24 +192,70 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
           const SizedBox(height: 8),
           _stockCard(load, line),
         ],
+        if (fieldLoadHasSales(load)) ...[
+          const SizedBox(height: 16),
+          Text('Sales on this load', style: theme.textTheme.titleMedium),
+          for (final sale in load.sales) ...[
+            const SizedBox(height: 6),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(
+                sale.saleNumber.isEmpty ? 'Sale ${sale.id}' : sale.saleNumber,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                [
+                  if (sale.isAwaitingApproval) 'Waiting for manager approval',
+                  if (sale.customerName.isNotEmpty) sale.customerName,
+                  if (sale.paymentMethod.isNotEmpty) sale.paymentMethod,
+                ].join(' · '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: sale.isAwaitingApproval
+                    ? const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600)
+                    : null,
+              ),
+              trailing: Text(
+                formatKes(double.tryParse(sale.total) ?? 0, dropTrailingZeros: true),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ] else if (!load.isAwaitingIssue && !load.isIssueRejected) ...[
+          const SizedBox(height: 12),
+          Text(
+            fieldLoadNoSalesLabel(load),
+            key: const Key('field_load_no_sales_section'),
+            style: theme.textTheme.bodyMedium,
+          ),
+        ],
         if (load.isAwaitingIssue && (state.book?.canApprove ?? false)) ...[
           const SizedBox(height: 16),
           const Text('Shop stock stays put until you approve these quantities.'),
           const SizedBox(height: 8),
-          CbPrimaryButton(
-            label: 'Approve quantities',
-            onPressed: _busy
-                ? null
-                : () => _run(
-                      () => ref.read(fieldLoadsProvider.notifier).approveIssue(load.id),
-                      'Load approved. Those quantities have left the shop.',
-                    ),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+              onPressed: _busy
+                  ? null
+                  : () => _run(
+                        () => ref.read(fieldLoadsProvider.notifier).approveIssue(load.id),
+                        'Load approved. Those quantities have left the shop.',
+                      ),
+              child: const Text('Approve quantities'),
+            ),
           ),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             height: 48,
-            child: OutlinedButton(
+            child: FilledButton(
+              key: const Key('field_load_send_back_issue'),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.warning),
               onPressed: _busy
                   ? null
                   : () => _run(
@@ -182,22 +266,45 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
             ),
           ),
         ],
+        if (load.isAwaitingIssue && !(state.book?.canApprove ?? false)) ...[
+          const SizedBox(height: 16),
+          const Text('Waiting for a manager to approve these quantities. Shop stock has not moved yet.'),
+        ],
+        if (load.isIssueRejected) ...[
+          const SizedBox(height: 16),
+          if (load.reviewNote.isNotEmpty) Text(load.reviewNote),
+          if (state.book?.canIssue ?? false) ...[
+            const SizedBox(height: 8),
+            CbPrimaryButton(
+              key: const Key('field_load_revise'),
+              label: 'Correct and send again',
+              onPressed: _busy ? null : () => setState(() => _panel = 'revise'),
+            ),
+          ],
+        ],
         if (load.isPending && (state.book?.canApprove ?? false)) ...[
           const SizedBox(height: 16),
-          CbPrimaryButton(
-            label: 'Approve reconciliation',
-            onPressed: _busy
-                ? null
-                : () => _run(
-                      () => ref.read(fieldLoadsProvider.notifier).accept(load.id),
-                      'Returns are back on the shelf.',
-                    ),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+              onPressed: _busy
+                  ? null
+                  : () => _run(
+                        () => ref.read(fieldLoadsProvider.notifier).accept(load.id),
+                        'Returns are back on the shelf.',
+                      ),
+              child: const Text('Approve reconciliation'),
+            ),
           ),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             height: 48,
-            child: OutlinedButton(
+            child: FilledButton(
+              key: const Key('field_load_send_back_return'),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.warning),
               onPressed: _busy
                   ? null
                   : () => _run(
@@ -283,6 +390,17 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
               Expanded(child: _bannerStat('${load.unitsSold}', 'Units sold')),
             ],
           ),
+          if (!fieldLoadHasSales(load)) ...[
+            const SizedBox(height: 8),
+            Text(
+              fieldLoadNoSalesLabel(load),
+              key: const Key('field_load_no_sales'),
+              style: const TextStyle(
+                color: AppColors.primaryForeground,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -307,14 +425,14 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   /// One product in the bag.
   ///
   /// [load] is the open or closed load. [line] is one product on it.
-  /// [selectable] is false on the sale step so the other products stay
-  /// off this screen and this card does not open a second sale.
+  /// [selectable] is false on the sale step, where each product has its own
+  /// quantity. A selectable card with stock opens that sale.
   ///
-  /// Returns the card. A selectable card with stock opens the sale step.
+  /// Returns the card.
   Widget _stockCard(FieldLoad load, FieldLoadLine line, {bool selectable = true}) {
     final canSell = selectable && load.isOpen && line.available > 0;
     return CbSurfaceCard(
-      onTap: canSell ? () => _openSale(load, line.id) : null,
+      onTap: canSell ? () => _openSale(load) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -376,12 +494,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
               CbPrimaryButton(
                 key: const Key('field_load_sell'),
                 label: 'Record a field sale',
-                onPressed: _busy || !canSell
-                    ? null
-                    : () => _openSale(
-                          load,
-                          load.lines.firstWhere((line) => line.available > 0).id,
-                        ),
+                onPressed: _busy || !canSell ? null : () => _openSale(load),
               ),
               const SizedBox(height: 8),
               SizedBox(
@@ -401,104 +514,189 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   }
 
   Widget _saleStep(FieldLoad load) {
-    final line = _selectedLine(load);
-    final total = line == null ? 0.0 : _lineTotal(line);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _stepTitle('Record a field sale'),
-        if (line != null) ...[
-          _stockCard(load, line, selectable: false),
-          const SizedBox(height: 12),
-          const Text('Quantity'),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              _stepperButton(Icons.remove, () => _setQuantity(line, (_quantity) - 1)),
-              Expanded(
-                child: TextField(
-                  controller: _qty,
-                  textAlign: TextAlign.center,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (_) => _setQuantity(line, _quantity, fromField: true),
-                ),
-              ),
-              _stepperButton(Icons.add, () => _setQuantity(line, _quantity + 1)),
-            ],
+    final selling = load.lines.where((line) => line.available > 0).toList();
+    final total = _basketTotal(selling);
+    final chosen = _saleLines(selling);
+    if (_salePhase == 'goods') {
+      return Column(
+        key: const Key('field_load_sale_goods'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _stepTitle('Record a field sale'),
+          const Text(
+            'Select the goods first. Enter a quantity for each product in this sale. Leave the others at zero.',
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
+          for (final line in selling) ...[
+            Text(line.productName, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text('Available: ${line.available}'),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                _stepperButton(Icons.remove, () => _setQuantity(selling, line, _quantityFor(line) - 1)),
+                Expanded(
+                  child: TextField(
+                    key: Key('field_load_qty_${line.id}'),
+                    controller: _saleController(line.id),
+                    textAlign: TextAlign.center,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => _setQuantity(selling, line, _quantityFor(line), fromField: true),
+                  ),
+                ),
+                _stepperButton(Icons.add, () => _setQuantity(selling, line, _quantityFor(line) + 1)),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           Text('Total', style: Theme.of(context).textTheme.bodySmall),
           Text(
             formatKes(total, dropTrailingZeros: true),
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 12),
-          const Text('Payment'),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              for (final choice in const ['cash', 'mpesa', 'credit']) ...[
-                if (choice != 'cash') const SizedBox(width: 6),
-                Expanded(child: _paymentButton(line, choice)),
-              ],
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _paid,
-            enabled: _payment != 'credit',
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Amount received',
-              helperText: _payment == 'credit'
-                  ? 'Nothing is received. The sale stays on the customer.'
-                  : 'Cash or M-Pesa is the full total.',
-            ),
-            onChanged: (_) => _paidEdited = true,
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton(
-              onPressed: _busy ? null : _pickCustomer,
-              child: Text(
-                _customer == null ? 'Choose customer' : _customer!.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
           CbPrimaryButton(
-            key: const Key('field_load_save'),
-            label: 'Save sale',
-            onPressed: _busy
-                ? null
-                : () {
-                    final quantity = _quantity;
-                    _run(
-                      () => ref.read(fieldLoadsProvider.notifier).sell(
-                            loadId: load.id,
-                            productId: line.productId,
-                            variantId: line.variantId,
-                            quantity: quantity,
-                            customerId: _customer?.id,
-                            amountPaid: _payment == 'credit'
-                                ? '0'
-                                : (_paid.text.trim().isEmpty ? '0' : _paid.text.trim()),
-                            paymentMethod: _payment,
-                          ),
-                      'Field load sale recorded.',
-                    );
-                  },
+            key: const Key('field_load_sale_continue'),
+            label: 'Continue to payment',
+            onPressed: () {
+              if (chosen.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Enter a quantity for at least one product.')),
+                );
+                return;
+              }
+              setState(() => _salePhase = 'pay');
+            },
           ),
         ],
+      );
+    }
+    return Column(
+      key: const Key('field_load_sale_pay'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _stepTitle('Payment'),
+        Text(
+          '${chosen.length} product${chosen.length == 1 ? '' : 's'} · ${formatKes(total, dropTrailingZeros: true)}',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          key: const Key('field_load_sale_back_goods'),
+          onPressed: _busy ? null : () => setState(() => _salePhase = 'goods'),
+          child: const Text('Change goods'),
+        ),
+        const SizedBox(height: 8),
+        const Text('Payment'),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            for (final choice in const ['cash', 'mpesa', 'debt']) ...[
+              if (choice != 'cash') const SizedBox(width: 6),
+              Expanded(child: _paymentButton(selling, choice)),
+            ],
+          ],
+        ),
+        if (fieldLoadPaymentIsDebt(_payment)) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'Debt puts the full sale on this customer\'s account. Nothing is received now.',
+          ),
+        ],
+        const SizedBox(height: 12),
+        TextField(
+          controller: _paid,
+          enabled: !fieldLoadPaymentIsDebt(_payment),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Amount received',
+            helperText: fieldLoadPaymentIsDebt(_payment)
+                ? 'Debt records KES 0 received now.'
+                : 'One amount for every product in this sale.',
+          ),
+          onChanged: (_) => _paidEdited = true,
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton(
+            onPressed: _busy ? null : () => _pickCustomer(requireCustomer: fieldLoadPaymentIsDebt(_payment)),
+            child: Text(
+              _customer == null
+                  ? (fieldLoadPaymentIsDebt(_payment)
+                      ? 'Choose customer (required for debt)'
+                      : 'Choose customer')
+                  : _customer!.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        CbPrimaryButton(
+          key: const Key('field_load_save'),
+          label: 'Save sale',
+          onPressed: _busy
+              ? null
+              : () {
+                  final lines = _saleLines(selling);
+                  if (lines.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Enter a quantity for at least one product.')),
+                    );
+                    setState(() => _salePhase = 'goods');
+                    return;
+                  }
+                  final isDebt = fieldLoadPaymentIsDebt(_payment);
+                  if (isDebt && _customer == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Choose a customer for a debt sale.')),
+                    );
+                    return;
+                  }
+                  final paidText = isDebt
+                      ? '0'
+                      : (_paid.text.trim().isEmpty ? '0' : _paid.text.trim());
+                  final paidAmount = double.tryParse(paidText) ?? -1;
+                  if (!isDebt && paidAmount < 0) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Enter the amount received.')),
+                    );
+                    return;
+                  }
+                  if (_payment == 'mpesa' && paidAmount != total) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('M-Pesa must pay this sale in full.')),
+                    );
+                    return;
+                  }
+                  if (!isDebt && paidAmount < total && _customer == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Choose a customer when the sale is not fully paid.'),
+                      ),
+                    );
+                    return;
+                  }
+                  _run(
+                    () => ref.read(fieldLoadsProvider.notifier).sell(
+                          loadId: load.id,
+                          lines: lines,
+                          customerId: _customer?.id,
+                          amountPaid: paidText,
+                          paymentMethod: isDebt ? 'debt' : _payment,
+                        ),
+                    isDebt
+                        ? 'Field load debt sale recorded.'
+                        : 'Field load sale recorded.',
+                  );
+                },
+        ),
       ],
     );
   }
@@ -586,43 +784,51 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
     );
   }
 
-  Widget _paymentButton(FieldLoadLine line, String choice) {
+  Widget _paymentButton(List<FieldLoadLine> lines, String choice) {
     final selected = _payment == choice;
-    final label = choice == 'mpesa' ? 'M-Pesa' : choice == 'credit' ? 'Credit' : 'Cash';
+    final label = choice == 'mpesa'
+        ? 'M-Pesa'
+        : fieldLoadPaymentIsDebt(choice)
+            ? 'Debt'
+            : 'Cash';
     return SizedBox(
       height: 44,
       child: selected
           ? FilledButton(
-              onPressed: () => _choosePayment(line, choice),
+              onPressed: () => _choosePayment(lines, choice),
               child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
             )
           : OutlinedButton(
-              onPressed: () => _choosePayment(line, choice),
+              onPressed: () => _choosePayment(lines, choice),
               child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
     );
   }
 
-  /// Opens the sale step for one product on [load].
+  /// Opens one sale for every product still on [load].
   ///
-  /// [lineId] must be a line on that load. Quantity starts at 1 and is
-  /// capped at the units still available, which is 0–100000. The amount
-  /// received starts as the full total unless the agent has already typed
-  /// one. This does not move shop stock.
+  /// Each quantity starts blank, which means that product is not in the
+  /// sale. A typed quantity is later capped at the units still available,
+  /// 0–100000. This does not move shop stock.
   ///
   /// Returns immediately after the step is shown.
-  void _openSale(FieldLoad load, int lineId) {
-    final line = load.lines.where((item) => item.id == lineId);
-    final chosen = line.isEmpty ? null : line.first;
+  void _openSale(FieldLoad load) {
     setState(() {
-      _lineId = lineId;
       _panel = 'sale';
-      _qty.text = '1';
+      _salePhase = 'goods';
       _paidEdited = false;
-      if (chosen != null && _payment != 'credit') {
-        _paid.text = _moneyInput(_unitAmount(chosen.unitPrice));
+      if (!fieldLoadPaymentIsDebt(_payment)) _paid.text = '';
+      for (final line in load.lines.where((item) => item.available > 0)) {
+        _saleController(line.id).text = '';
       }
     });
+  }
+
+  /// Controller for one product's sale quantity. [id] is the load line.
+  ///
+  /// A missing controller starts empty. At most one controller per line.
+  TextEditingController _saleController(int id) {
+    return _saleQty.putIfAbsent(id, () => TextEditingController());
   }
 
   /// Opens the return count for [load].
@@ -645,47 +851,84 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
 
   /// Sets the sale quantity for [line] and keeps the received amount in step.
   ///
-  /// [next] is clamped from 1 to the units still available. When [fromField]
-  /// is true the typed text is kept even if it is still empty. A suggested
-  /// amount is replaced only until the agent edits the amount. Does not
+  /// [lines] is every product still on the load, at most 40, so the suggested
+  /// amount is the whole sale. [next] is clamped from 0 to the units still
+  /// available, at most 100000. Zero leaves that product out. When [fromField]
+  /// is true the typed text is kept even if it is still empty. Does not
   /// record the sale.
-  void _setQuantity(FieldLoadLine line, int next, {bool fromField = false}) {
-    final cap = line.available < 1 ? 1 : line.available;
-    final qty = next.clamp(1, cap);
+  void _setQuantity(
+    List<FieldLoadLine> lines,
+    FieldLoadLine line,
+    int next, {
+    bool fromField = false,
+  }) {
+    final cap = line.available < 0 ? 0 : line.available;
+    final qty = next.clamp(0, cap > 100000 ? 100000 : cap);
     setState(() {
-      if (!fromField || _qty.text.isNotEmpty) {
-        _qty.text = '$qty';
+      final field = _saleController(line.id);
+      if (!fromField || field.text.isNotEmpty) {
+        field.text = '$qty';
       }
-      if (!_paidEdited && _payment != 'credit') {
-        _paid.text = _moneyInput(_unitAmount(line.unitPrice) * qty);
+      if (!_paidEdited && !fieldLoadPaymentIsDebt(_payment)) {
+        _paid.text = _moneyInput(_basketTotal(lines));
       }
     });
   }
 
-  void _choosePayment(FieldLoadLine line, String choice) {
+  /// Whole units typed for [line]. Blank is 0. Does not exceed 100000.
+  int _quantityFor(FieldLoadLine line) {
+    final parsed = int.tryParse(_saleController(line.id).text) ?? 0;
+    if (parsed < 0) return 0;
+    return parsed > 100000 ? 100000 : parsed;
+  }
+
+  /// Catalog total of the products whose quantity is at least 1.
+  ///
+  /// [lines] is the products still on the load, at most 40. A zero quantity
+  /// adds nothing. Does not record the sale.
+  double _basketTotal(List<FieldLoadLine> lines) {
+    var total = 0.0;
+    for (final line in lines.take(40)) {
+      final qty = _quantityFor(line);
+      if (qty < 1) continue;
+      final cap = line.available < 0 ? 0 : line.available;
+      final used = qty > cap ? cap : qty;
+      total += _unitAmount(line.unitPrice) * used;
+    }
+    return total;
+  }
+
+  /// Products with a quantity of at least 1, capped at what is still out.
+  ///
+  /// Returns at most 40 maps the sell API accepts. An empty list means the
+  /// sale should not be sent.
+  List<Map<String, dynamic>> _saleLines(List<FieldLoadLine> lines) {
+    final body = <Map<String, dynamic>>[];
+    for (final line in lines) {
+      if (body.length >= 40) break;
+      final cap = line.available < 1 ? 0 : line.available;
+      var qty = _quantityFor(line);
+      if (qty > cap) qty = cap;
+      if (qty < 1) continue;
+      body.add({
+        'product_id': line.productId,
+        'quantity': qty,
+        if (line.variantId != null) 'variant_id': line.variantId,
+      });
+    }
+    return body;
+  }
+
+  void _choosePayment(List<FieldLoadLine> lines, String choice) {
     setState(() {
       _payment = choice;
-      if (choice == 'credit') {
+      if (fieldLoadPaymentIsDebt(choice)) {
         _paid.text = '0';
       } else if (!_paidEdited) {
-        _paid.text = _moneyInput(_lineTotal(line));
+        _paid.text = _moneyInput(_basketTotal(lines));
       }
     });
   }
-
-  FieldLoadLine? _selectedLine(FieldLoad load) {
-    for (final line in load.lines) {
-      if (line.id == _lineId && line.available > 0) return line;
-    }
-    for (final line in load.lines) {
-      if (line.available > 0) return line;
-    }
-    return load.lines.isEmpty ? null : load.lines.first;
-  }
-
-  int get _quantity => int.tryParse(_qty.text) ?? 0;
-
-  double _lineTotal(FieldLoadLine line) => _unitAmount(line.unitPrice) * _quantity;
 
   /// Units returned subtracted from the units still out.
   ///
@@ -706,7 +949,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   /// Returns when the dialog closes.
   ///
   /// A failed lookup leaves the list empty.
-  Future<void> _pickCustomer() async {
+  Future<void> _pickCustomer({bool requireCustomer = false}) async {
     final search = TextEditingController();
     final height = MediaQuery.sizeOf(context).height;
     final listHeight = height * 0.5 > 320 ? 320.0 : height * 0.5;
@@ -732,7 +975,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
 
             return AlertDialog(
               insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-              title: const Text('Customer'),
+              title: Text(requireCustomer ? 'Customer (required for debt)' : 'Customer'),
               content: SizedBox(
                 width: double.maxFinite,
                 height: listHeight,
@@ -776,9 +1019,14 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                 ),
               ),
               actions: [
+                if (!requireCustomer)
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Walk-in'),
+                  ),
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Walk-in'),
+                  onPressed: () => Navigator.of(context).pop(_customer),
+                  child: const Text('Cancel'),
                 ),
               ],
             );
@@ -787,7 +1035,8 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
       },
     );
     search.dispose();
-    if (!mounted || picked == null) return;
+    if (!mounted) return;
+    if (picked == null && requireCustomer) return;
     setState(() => _customer = picked);
   }
 }

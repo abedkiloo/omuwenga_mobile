@@ -10,6 +10,7 @@ class CbSurfaceCard extends StatelessWidget {
     this.margin,
     this.onTap,
     this.elevated = true,
+    this.actionWaiting = false,
   });
 
   final Widget child;
@@ -18,18 +19,38 @@ class CbSurfaceCard extends StatelessWidget {
   final VoidCallback? onTap;
   final bool elevated;
 
+  /// Amber left border + wash for manager waiting-approval rows.
+  final bool actionWaiting;
+
   @override
   Widget build(BuildContext context) {
     final card = Container(
       margin: margin,
-      padding: padding,
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: actionWaiting
+            ? const Color(0x1AD97706)
+            : AppColors.surface,
         borderRadius: BorderRadius.circular(AppColors.radius),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: actionWaiting ? AppColors.warning : AppColors.border,
+          width: actionWaiting ? 1.5 : 1,
+        ),
         boxShadow: elevated ? AppColors.cardShadow : null,
       ),
-      child: child,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppColors.radius),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (actionWaiting) Container(width: 4, color: AppColors.warning),
+              Expanded(
+                child: Padding(padding: padding, child: child),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
     if (onTap == null) return card;
     return Material(

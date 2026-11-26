@@ -55,7 +55,10 @@ class _SaleDetailPageState extends ConsumerState<SaleDetailPage> {
     final session = ref.watch(authControllerProvider).session;
     final detail = state.detail;
     final awaitingApproval = detail?.status == 'pending_approval';
+    final salesAgent =
+        session != null && salesAgentCannotVoidSale(session.profile);
     final showRefund =
+        !salesAgent &&
         canRefundPerm &&
         detail != null &&
         detail.canRefund &&
@@ -679,6 +682,7 @@ class _SaleDateEditor extends ConsumerWidget {
                 initialDate: current,
                 firstDate: DateTime(current.year - 10),
                 lastDate: DateTime.now().add(const Duration(days: 1)),
+                initialEntryMode: DatePickerEntryMode.calendar,
               );
               if (picked == null) return;
               final ok = await ref

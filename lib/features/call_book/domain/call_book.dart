@@ -20,6 +20,34 @@ String callWeekdayLabel(int index) {
   return kCallWeekdays[index];
 }
 
+/// Day-plan ticker for one weekday: called vs still to call.
+///
+/// [day] is a planner row. When null, returns an empty string.
+/// [includeCallable] adds "· N on plan" when the day has people scheduled.
+/// Never includes a phone number.
+String callDayPlanTicker(CallDayCount? day, {bool includeCallable = false}) {
+  if (day == null) return '';
+  final called = day.called < 0 ? 0 : day.called;
+  final notCalled = day.notCalled < 0 ? 0 : day.notCalled;
+  final base = '$called called · $notCalled not called';
+  if (!includeCallable || day.callable <= 0) return base;
+  return '$base · ${day.callable} on plan';
+}
+
+/// Planner row for [weekday] 0–4 from [summary], or null when missing.
+CallDayCount? callDayPlanCounts(CallBookSummary? summary, int weekday) {
+  if (summary == null || weekday < 0 || weekday > 4) return null;
+  for (final day in summary.days) {
+    if (day.weekday == weekday) return day;
+  }
+  return CallDayCount(
+    weekday: weekday,
+    callable: 0,
+    called: 0,
+    notCalled: 0,
+  );
+}
+
 /// Counts for one weekday on the planner.
 class CallDayCount {
   const CallDayCount({
@@ -73,6 +101,7 @@ class CallBookSummary {
     required this.called,
     required this.notCalled,
     required this.days,
+    this.missedLastWeek = 0,
   });
 
   final bool isCallDay;
@@ -80,6 +109,9 @@ class CallBookSummary {
   final int callable;
   final int called;
   final int notCalled;
+
+  /// Shops not called last week and still pending this week. 0–100000.
+  final int missedLastWeek;
   final List<CallDayCount> days;
 
   factory CallBookSummary.fromJson(Map<String, dynamic> json) {
@@ -95,6 +127,7 @@ class CallBookSummary {
       callable: asInt(json['callable']),
       called: asInt(json['called']),
       notCalled: asInt(json['not_called']),
+      missedLastWeek: asInt(json['missed_last_week']),
       days: rawDays is List
           ? [
               for (final item in rawDays)
@@ -119,6 +152,26 @@ class CallBookRow {
     required this.calledThisWeek,
     required this.callLaterDue,
     required this.previousSummary,
+    this.requestSummary = '',
+    this.outcome = '',
+    this.followUpOn = '',
+    this.followUpAt = '',
+    this.heldBy = '',
+    this.heldByMe = false,
+    this.dayClaim = false,
+    this.missedLastWeek = false,
+    this.callerChanged = false,
+    this.callersThisWeek = const [],
+    this.callersLastWeek = const [],
+    this.ownerName = '',
+    this.contactPerson = '',
+    this.customerCode = '',
+    this.email = '',
+    this.address = '',
+    this.city = '',
+    this.engagementTier = '',
+    this.typicalGoods = const [],
+    this.lastPurchasedAt = '',
   });
 
   final int customerId;
@@ -132,6 +185,49 @@ class CallBookRow {
   final bool callLaterDue;
   final String previousSummary;
 
+  /// This week's call notes, 0–500 characters. Empty when not yet recorded.
+  final String requestSummary;
+
+  /// Latest outcome this week, or empty when still pending.
+  final String outcome;
+
+  /// Optional follow-up day `YYYY-MM-DD`, or empty.
+  final String followUpOn;
+
+  /// Optional follow-up instant ISO string, or empty.
+  final String followUpAt;
+  final String heldBy;
+  final bool heldByMe;
+
+  /// True when the hold lasts the rest of the Nairobi calendar day.
+  final bool dayClaim;
+
+  /// True when nobody called this shop last week.
+  final bool missedLastWeek;
+
+  /// True when this week's callers differ from last week's.
+  final bool callerChanged;
+
+  /// Caller display names this week, 0–40, each 1–100 characters.
+  final List<String> callersThisWeek;
+
+  /// Caller display names last week, 0–40, each 1–100 characters.
+  final List<String> callersLastWeek;
+  final String ownerName;
+  final String contactPerson;
+  final String customerCode;
+  final String email;
+  final String address;
+  final String city;
+  final String engagementTier;
+  final List<String> typicalGoods;
+  final String lastPurchasedAt;
+
+  /// Whether another person already selected this customer.
+  ///
+  /// Returns true when [heldBy] is set and the hold is not this person's.
+  bool get blockedForMe => heldBy.isNotEmpty && !heldByMe;
+
   String get place {
     return [ward, subCounty, county].where((part) => part.isNotEmpty).join(', ');
   }
@@ -142,6 +238,8 @@ class CallBookRow {
       return int.tryParse(value?.toString() ?? '') ?? 0;
     }
 
+    final hold = json['hold'];
+    final holdMap = hold is Map ? Map<String, dynamic>.from(hold) : const <String, dynamic>{};
     return CallBookRow(
       customerId: asInt(json['customer_id']),
       name: (json['name'] ?? '').toString(),
@@ -153,7 +251,201 @@ class CallBookRow {
       calledThisWeek: json['called_this_week'] == true,
       callLaterDue: json['call_later_due'] == true,
       previousSummary: (json['previous_summary'] ?? '').toString(),
+      requestSummary: (json['request_summary'] ?? '').toString(),
+      outcome: (json['outcome'] ?? '').toString(),
+      followUpOn: (json['follow_up_on'] ?? '').toString(),
+      followUpAt: (json['follow_up_at'] ?? '').toString(),
+      heldBy: (holdMap['held_by'] ?? '').toString(),
+      heldByMe: holdMap['held_by_me'] == true,
+      dayClaim: holdMap['day_claim'] == true,
+      missedLastWeek: json['missed_last_week'] == true,
+      callerChanged: json['caller_changed'] == true,
+      callersThisWeek: _callerNamesFromJson(json['callers_this_week']),
+      callersLastWeek: _callerNamesFromJson(json['callers_last_week']),
+      ownerName: (json['owner_name'] ?? '').toString(),
+      contactPerson: (json['contact_person'] ?? '').toString(),
+      customerCode: (json['customer_code'] ?? '').toString(),
+      email: (json['email'] ?? '').toString(),
+      address: (json['address'] ?? '').toString(),
+      city: (json['city'] ?? '').toString(),
+      engagementTier: (json['engagement_tier'] ?? '').toString(),
+      typicalGoods: json['typical_goods'] is List
+          ? [
+              for (final item in (json['typical_goods'] as List).take(12))
+                item.toString(),
+            ].where((item) => item.isNotEmpty).toList()
+          : const [],
+      lastPurchasedAt: (json['last_purchased_at'] ?? '').toString(),
     );
+  }
+}
+
+/// Unique caller display names from an API caller list.
+///
+/// [raw] is a list of maps with `called_by`, or plain strings. Takes at most
+/// 40 names, each trimmed to 100 characters. Empty or null becomes [].
+/// Never includes a phone number.
+List<String> _callerNamesFromJson(Object? raw) {
+  if (raw is! List) return const [];
+  final names = <String>[];
+  final seen = <String>{};
+  for (final item in raw.take(40)) {
+    final name = item is Map
+        ? (item['called_by'] ?? '').toString().trim()
+        : item.toString().trim();
+    if (name.isEmpty) continue;
+    final clipped = name.length > 100 ? name.substring(0, 100) : name;
+    final key = clipped.toLowerCase();
+    if (seen.contains(key)) continue;
+    seen.add(key);
+    names.add(clipped);
+  }
+  return names;
+}
+
+/// Comma-separated caller names, at most five then "+N more".
+///
+/// [callers] may be 0–40 names. Empty returns ''. Never a phone number.
+String callerNamesLine(List<String> callers) {
+  if (callers.isEmpty) return '';
+  if (callers.length <= 5) return callers.join(', ');
+  return '${callers.take(5).join(', ')} +${callers.length - 5} more';
+}
+
+/// Short note when last week's callers differ from this week's.
+///
+/// [row] is a call-book row. Returns one sentence, or empty when unchanged.
+String callerChangedLine(CallBookRow row) {
+  if (!row.callerChanged) return '';
+  final thisWeek = callerNamesLine(row.callersThisWeek);
+  final lastWeek = callerNamesLine(row.callersLastWeek);
+  if (thisWeek.isEmpty || lastWeek.isEmpty) {
+    return 'Different people called this week.';
+  }
+  return 'This week: $thisWeek. Last week: $lastWeek.';
+}
+
+/// Claim message when another person owns the customer for the day.
+///
+/// [heldBy] is the other person's display name, 0–100 characters.
+/// [heldByMe] true means this person owns it. Returns empty when free or
+/// held by me. Never includes a phone number.
+String dayClaimBlockedLine({
+  required String heldBy,
+  required bool heldByMe,
+}) {
+  if (heldByMe || heldBy.trim().isEmpty) return '';
+  final name = heldBy.trim().length > 100
+      ? heldBy.trim().substring(0, 100)
+      : heldBy.trim();
+  return '$name claimed this customer for today. Only one person can call them today.';
+}
+
+/// One recorded call on a chosen Nairobi calendar day.
+class CallDayLogEntry {
+  const CallDayLogEntry({
+    required this.customerId,
+    required this.name,
+    required this.calledBy,
+    required this.outcome,
+    this.requestSummary = '',
+    this.calledAt = '',
+  });
+
+  final int customerId;
+  final String name;
+  final String calledBy;
+  final String outcome;
+  final String requestSummary;
+  final String calledAt;
+
+  factory CallDayLogEntry.fromJson(Map<String, dynamic> json) {
+    int asInt(Object? value) {
+      if (value is num) return value.toInt();
+      return int.tryParse(value?.toString() ?? '') ?? 0;
+    }
+
+    return CallDayLogEntry(
+      customerId: asInt(json['customer_id']),
+      name: (json['name'] ?? '').toString(),
+      calledBy: (json['called_by'] ?? '').toString(),
+      outcome: (json['outcome'] ?? '').toString(),
+      requestSummary: (json['request_summary'] ?? '').toString(),
+      calledAt: (json['called_at'] ?? '').toString(),
+    );
+  }
+}
+
+/// Who called on one Nairobi calendar day. Phones are omitted.
+class CallDayLog {
+  const CallDayLog({
+    required this.day,
+    required this.count,
+    required this.page,
+    required this.pageSize,
+    required this.callers,
+    required this.results,
+  });
+
+  final String day;
+  final int count;
+  final int page;
+  final int pageSize;
+
+  /// Unique staff names that day, 0–200.
+  final List<String> callers;
+  final List<CallDayLogEntry> results;
+
+  factory CallDayLog.fromJson(Map<String, dynamic> json) {
+    int asInt(Object? value) {
+      if (value is num) return value.toInt();
+      return int.tryParse(value?.toString() ?? '') ?? 0;
+    }
+
+    final rawCallers = json['callers'];
+    final rawResults = json['results'];
+    return CallDayLog(
+      day: (json['day'] ?? '').toString(),
+      count: asInt(json['count']),
+      page: asInt(json['page']) < 1 ? 1 : asInt(json['page']),
+      pageSize: asInt(json['page_size']) < 1 ? kCallBookPageSize : asInt(json['page_size']),
+      callers: rawCallers is List
+          ? [
+              for (final item in rawCallers.take(200))
+                if (item != null && item.toString().trim().isNotEmpty)
+                  item.toString().trim().length > 100
+                      ? item.toString().trim().substring(0, 100)
+                      : item.toString().trim(),
+            ]
+          : const [],
+      results: rawResults is List
+          ? [
+              for (final item in rawResults)
+                if (item is Map)
+                  CallDayLogEntry.fromJson(Map<String, dynamic>.from(item)),
+            ]
+          : const [],
+    );
+  }
+}
+
+/// Short label for a call outcome code.
+///
+/// [outcome] is `called`, `ask_later`, `no_answer`, or `unreachable`.
+/// Unknown codes return the raw value trimmed to 40 characters.
+String callOutcomeLabel(String outcome) {
+  switch (outcome.trim().toLowerCase()) {
+    case 'called':
+      return 'Called';
+    case 'ask_later':
+      return 'Call later';
+    case 'no_answer':
+      return 'No answer';
+    case 'unreachable':
+      return 'Unreachable';
+    default:
+      final raw = outcome.trim();
+      return raw.length > 40 ? raw.substring(0, 40) : raw;
   }
 }
 

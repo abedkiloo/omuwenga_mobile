@@ -129,6 +129,7 @@ void main() {
       MockClient((request) async {
         expect(request.url.path, contains('/products/variants/'));
         expect(request.url.queryParameters['product'], '12');
+        expect(request.url.queryParameters['page_size'], '200');
         return http.Response(
           jsonEncode({
             'results': [

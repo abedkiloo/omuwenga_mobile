@@ -175,7 +175,8 @@ GoRouter createAppRouter({
         if (!can) return AppRoutes.home;
       }
       if (loc.startsWith(AppRoutes.expenses) &&
-          !(permissions?.canViewExpenses ?? false)) {
+          !(permissions?.canViewExpenses ?? false) &&
+          !(permissions?.canClaimExpenses ?? false)) {
         return AppRoutes.home;
       }
       if (loc.startsWith(AppRoutes.recordDelivery) &&

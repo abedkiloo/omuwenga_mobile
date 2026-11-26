@@ -379,5 +379,89 @@ void main() {
     expect(mobileMpesaScreenshotRequired(null), isTrue);
     expect(mobileMpesaScreenshotRequired(sales), isTrue);
     expect(mobileMpesaScreenshotRequired(manager), isFalse);
+    expect(salesAgentCannotVoidSale(sales), isTrue);
+    expect(salesAgentCannotVoidSale(manager), isFalse);
+    expect(
+      salesAgentCannotVoidSale(
+        UserProfileSnapshot.fromJson({
+          'role': 'field_sales',
+          'custom_role': {'name': 'Field Sales'},
+        }),
+      ),
+      isTrue,
+    );
+  });
+
+  test('only a Super Admin can set cost on the phone', () {
+    const manager = UserProfileSnapshot(
+      role: 'manager',
+      isSuperAdmin: false,
+      isAdmin: false,
+      isManager: true,
+      roleDisplay: 'Manager',
+    );
+    const roleAdmin = UserProfileSnapshot(
+      role: 'super_admin',
+      isSuperAdmin: false,
+      isAdmin: false,
+      isManager: false,
+      roleDisplay: 'Super Admin',
+    );
+    expect(sessionCanSetCost(profile: manager), isFalse);
+    expect(sessionCanSetCost(profile: manager, isSuperuser: true), isTrue);
+    expect(sessionCanSetCost(profile: roleAdmin), isTrue);
+    expect(
+      sessionMaySeeCost(
+        profile: manager,
+        permissions: PermissionSet(const []),
+      ),
+      isFalse,
+    );
+    expect(
+      sessionMaySeeCost(
+        profile: const UserProfileSnapshot(
+          role: 'admin',
+          isSuperAdmin: false,
+          isAdmin: true,
+          isManager: false,
+          roleDisplay: 'Admin',
+        ),
+        permissions: PermissionSet(const []),
+      ),
+      isTrue,
+    );
+    expect(
+      sessionMaySeeCost(
+        profile: manager,
+        permissions: PermissionSet(const [
+          PermissionGrant(module: 'products', action: 'view_cost'),
+        ]),
+      ),
+      isTrue,
+    );
+    const sales = UserProfileSnapshot(
+      role: 'cashier',
+      isSuperAdmin: false,
+      isAdmin: false,
+      isManager: false,
+      roleDisplay: 'Sales Personnel',
+    );
+    expect(
+      sessionMaySeeCost(
+        profile: sales,
+        permissions: PermissionSet(const []),
+      ),
+      isFalse,
+    );
+    expect(salesAgentCannotVoidSale(sales), isTrue);
+    expect(
+      sessionMaySeeCost(
+        profile: sales,
+        permissions: PermissionSet(const [
+          PermissionGrant(module: 'reports', action: 'profit'),
+        ]),
+      ),
+      isTrue,
+    );
   });
 }

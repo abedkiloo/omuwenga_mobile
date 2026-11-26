@@ -105,6 +105,38 @@ class ExpensesApi {
     );
   }
 
+  /// File a claim for money the signed-in person spent.
+  ///
+  /// [body] carries amount (0.01–99999999.99), description (1–500 characters),
+  /// and an optional date from 30 days ago through today. Returns the pending
+  /// claim, or a failure when the feature is off or the fields are refused.
+  /// Does not approve the claim.
+  Future<Result<Expense>> claim(Map<String, dynamic> body) {
+    return _sendMap(
+      'expenses/claims/',
+      body,
+      Expense.fromJson,
+      'Could not send this claim',
+    );
+  }
+
+  /// Approve or return one employee claim.
+  ///
+  /// [id] is the expense id, 1 or greater. [decision] is `approved` or
+  /// `rejected`. [reason] is required for a return, 1–300 characters, and
+  /// ignored when approving. Returns the updated expense.
+  Future<Result<Expense>> decideClaim(int id, String decision, {String reason = ''}) {
+    return _sendMap(
+      'expenses/$id/decide-claim/',
+      {
+        'decision': decision,
+        'rejection_reason': reason.trim(),
+      },
+      Expense.fromJson,
+      'Could not decide this claim',
+    );
+  }
+
   Future<Result<Expense>> approve(int id) {
     return _sendMap(
       'expenses/$id/approve/',

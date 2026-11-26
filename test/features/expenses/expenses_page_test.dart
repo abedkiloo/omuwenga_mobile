@@ -178,6 +178,21 @@ void main() {
     expect(expense.needsRedo, isTrue);
   });
 
+  test('a claim keeps the flag and drops a phone field', () {
+    final expense = Expense.fromJson({
+      'id': 8,
+      'expense_number': 'EXP-8',
+      'amount': '250.00',
+      'description': 'Matatu fare',
+      'status': 'pending',
+      'is_claim': true,
+      'phone': '0711555019',
+    });
+    expect(expense.isClaim, isTrue);
+    expect(expense.description, 'Matatu fare');
+    expect(expense.toString().contains('0711'), isFalse);
+  });
+
   testWidgets('more menu shows Expenses when permitted', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -250,5 +265,72 @@ void main() {
     await tester.tap(find.byKey(const Key('expense_redo_11')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Needs redo'), findsOneWidget);
+  });
+
+  testWidgets('an employee can open a claim', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    String? posted;
+    final tokens = InMemoryTokenStore();
+    final session = AuthSession(
+      user: const AuthUser(id: 4, username: 'ann', firstName: 'Ann'),
+      profile: const UserProfileSnapshot(
+        role: 'cashier',
+        isSuperAdmin: false,
+        isAdmin: false,
+        isManager: false,
+      ),
+      permissions: PermissionSet(const [
+        PermissionGrant(module: 'expenses', action: 'claim'),
+      ]),
+      persona: AppPersona.cashier,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...seedOverrides(session, tokens: tokens),
+          apiClientProvider.overrideWith((ref) {
+            return ApiClient(
+              env: const AppEnv(
+                flavor: AppFlavor.dev,
+                apiBaseUrl: 'http://example.com/api',
+              ),
+              tokenStore: tokens,
+              httpClient: MockClient((request) async {
+                if (request.url.path.contains('claims')) {
+                  posted = request.body;
+                  return http.Response(
+                    jsonEncode({
+                      'id': 9,
+                      'expense_number': 'EXP-9',
+                      'amount': '250.00',
+                      'description': 'Matatu fare',
+                      'status': 'pending',
+                      'is_claim': true,
+                    }),
+                    201,
+                  );
+                }
+                if (request.method == 'GET' && request.url.path.contains('expenses')) {
+                  return http.Response(jsonEncode({'results': []}), 200);
+                }
+                return http.Response('{}', 200);
+              }),
+            );
+          }),
+        ],
+        child: const MaterialApp(home: ExpensesListPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('expenses_add')), findsNothing);
+    await tester.tap(find.byKey(const Key('expenses_claim')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('expense_claim_amount')), '250.00');
+    await tester.enterText(find.byKey(const Key('expense_claim_description')), 'Matatu fare');
+    await tester.tap(find.byKey(const Key('expense_claim_send')));
+    await tester.pumpAndSettle();
+    expect(posted, contains('Matatu fare'));
+    expect(posted!.contains('0711'), isFalse);
   });
 }

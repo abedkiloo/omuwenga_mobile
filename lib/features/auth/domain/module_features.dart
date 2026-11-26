@@ -101,4 +101,7 @@ class ModuleFeatures {
 
   /// Weekly call book. On unless Module Settings turns it off.
   bool get isCallBookEnabled => isEnabled('customers', 'call_book');
+
+  /// Staff claims for money they spent. On unless Module Settings turns it off.
+  bool get isExpenseClaimsEnabled => isEnabled('expenses', 'employee_claims');
 }

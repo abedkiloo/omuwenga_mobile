@@ -57,6 +57,7 @@ class _SalesHistoryPageState extends ConsumerState<SalesHistoryPage> {
       initialDate: initial,
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 1)),
+      initialEntryMode: DatePickerEntryMode.calendar,
     );
     if (picked == null) return;
     final ymd = formatApiDate(picked);

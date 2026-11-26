@@ -532,6 +532,9 @@ class _ApprovalReviewSheetState extends State<_ApprovalReviewSheet> {
                           Expanded(
                             child: FilledButton(
                               key: const Key('approval_sheet_approve'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.success,
+                              ),
                               onPressed: widget.busy
                                   ? null
                                   : () => widget.onApprove?.call(),
@@ -540,8 +543,11 @@ class _ApprovalReviewSheetState extends State<_ApprovalReviewSheet> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: OutlinedButton(
+                            child: FilledButton(
                               key: const Key('approval_sheet_reject'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.warning,
+                              ),
                               onPressed: widget.busy
                                   ? null
                                   : () => setState(() => _rejectOpen = true),
@@ -578,6 +584,7 @@ class _SaleApprovalCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: CbSurfaceCard(
         key: Key('approval_sale_${sale.id}'),
+        actionWaiting: !waitingOnCashier,
         onTap: busy ? null : onOpen,
         child: Row(
           children: [
@@ -609,9 +616,12 @@ class _SaleApprovalCard extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
-                        'Tap for full details',
+                        'Waiting for your approval',
                         style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: AppColors.mutedForeground),
+                            ?.copyWith(
+                              color: AppColors.warning,
+                              fontWeight: FontWeight.w600,
+                            ),
                       ),
                     ),
                 ],
@@ -647,6 +657,7 @@ class _ExpenseApprovalCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: CbSurfaceCard(
         key: Key('approval_expense_${expense.id}'),
+        actionWaiting: true,
         onTap: busy ? null : onOpen,
         child: Row(
           children: [
@@ -676,9 +687,10 @@ class _ExpenseApprovalCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      'Tap for full details',
+                      'Waiting for your approval',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.mutedForeground,
+                        color: AppColors.warning,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -715,6 +727,7 @@ class _CollectionApprovalCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: CbSurfaceCard(
         key: Key('approval_collection_${row.id}'),
+        actionWaiting: true,
         onTap: busy ? null : onOpen,
         child: Row(
           children: [
@@ -736,9 +749,11 @@ class _CollectionApprovalCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      'Tap for full details',
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: AppColors.mutedForeground),
+                      'Waiting for your approval',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.warning,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],

@@ -53,6 +53,8 @@ CallBookRow _row({
   required String name,
   bool called = false,
   bool due = false,
+  String heldBy = '',
+  bool heldByMe = false,
 }) {
   return CallBookRow(
     customerId: id,
@@ -65,6 +67,10 @@ CallBookRow _row({
     calledThisWeek: called,
     callLaterDue: due,
     previousSummary: '',
+    requestSummary: called ? 'Existing note' : '',
+    outcome: called ? 'called' : '',
+    heldBy: heldBy,
+    heldByMe: heldByMe,
   );
 }
 
@@ -84,11 +90,19 @@ class _FakeApi extends CallBookApi {
   bool saved = false;
 
   @override
+  String lastSearch = '';
+
+  @override
   Future<Result<CallBookPageData>> fetch({
     required int weekday,
     int page = 1,
     int pageSize = kCallBookPageSize,
+    String search = '',
   }) async {
+    lastSearch = search;
+    if (search.trim().isNotEmpty) {
+      return Success(_page(rows: [_row(id: 2, name: 'Called Shop', called: true)]));
+    }
     if (saved) {
       return Success(_page(rows: const [], count: 0));
     }
@@ -122,9 +136,197 @@ class _FakeApi extends CallBookApi {
 
   @override
   Future<Result<bool>> hold(int customerId) async => const Success(true);
+
+  @override
+  Future<Result<CallDayLog>> dayLog({
+    String date = '',
+    int page = 1,
+    int pageSize = 50,
+  }) async {
+    return Success(
+      CallDayLog(
+        day: date.isEmpty ? '2026-11-25' : date,
+        count: 1,
+        page: 1,
+        pageSize: 50,
+        callers: const ['Ada'],
+        results: const [
+          CallDayLogEntry(
+            customerId: 3,
+            name: 'Called Shop',
+            calledBy: 'Ada',
+            outcome: 'called',
+            calledAt: '2026-11-25T09:15:00+03:00',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BlockedApi extends _FakeApi {
+  @override
+  Future<Result<CallBookPageData>> fetch({
+    required int weekday,
+    int page = 1,
+    int pageSize = kCallBookPageSize,
+    String search = '',
+  }) async {
+    return Success(_page(rows: [
+      _row(id: 9, name: 'Held Shop', heldBy: 'Mercy'),
+    ]));
+  }
 }
 
 void main() {
+  test('unit: day plan ticker shows called vs not called', () {
+    const day = CallDayCount(
+      weekday: 0,
+      callable: 5,
+      called: 2,
+      notCalled: 3,
+    );
+    expect(callDayPlanTicker(day), '2 called · 3 not called');
+    expect(
+      callDayPlanTicker(day, includeCallable: true),
+      '2 called · 3 not called · 5 on plan',
+    );
+    expect(callDayPlanTicker(null), '');
+  });
+
+  test('corrected: ticker never includes a phone number', () {
+    final line = callDayPlanTicker(
+      const CallDayCount(weekday: 0, callable: 2, called: 1, notCalled: 1),
+      includeCallable: true,
+    );
+    expect(line.contains('07'), isFalse);
+    expect(line.toLowerCase().contains('phone'), isFalse);
+  });
+
+  test('stress: day ticker stays stable across many weekdays', () {
+    for (var i = 0; i < 250; i++) {
+      final day = CallDayCount(
+        weekday: i % 5,
+        callable: i + 1,
+        called: i,
+        notCalled: 1,
+      );
+      expect(callDayPlanTicker(day), '$i called · 1 not called');
+    }
+  });
+
+  test('unit: recorded rows keep this week note fields for updates', () {
+    final row = CallBookRow.fromJson({
+      'customer_id': 11,
+      'name': 'Update Note Shop',
+      'called_this_week': true,
+      'outcome': 'called',
+      'request_summary': 'Wants webbing',
+      'previous_summary': 'Old week',
+      'follow_up_on': '2026-11-20',
+      'follow_up_at': '2026-11-20T14:30:00+03:00',
+    });
+    expect(row.calledThisWeek, isTrue);
+    expect(row.requestSummary, 'Wants webbing');
+    expect(row.outcome, 'called');
+    expect(row.followUpOn, '2026-11-20');
+    expect(row.followUpAt, '2026-11-20T14:30:00+03:00');
+    expect(row.previousSummary, 'Old week');
+  });
+
+  test('a customer held by someone else is blocked', () {
+    final row = CallBookRow.fromJson({
+      'customer_id': 4,
+      'name': 'Held Shop',
+      'hold': {'held_by': 'Mercy', 'held_by_me': false, 'day_claim': true},
+      'missed_last_week': true,
+      'caller_changed': true,
+      'callers_this_week': [
+        {'called_by': 'Ada'},
+      ],
+      'callers_last_week': [
+        {'called_by': 'Ben'},
+      ],
+    });
+    expect(row.blockedForMe, isTrue);
+    expect(row.heldBy, 'Mercy');
+    expect(row.dayClaim, isTrue);
+    expect(row.missedLastWeek, isTrue);
+    expect(
+      dayClaimBlockedLine(heldBy: row.heldBy, heldByMe: false),
+      'Mercy claimed this customer for today. Only one person can call them today.',
+    );
+    expect(callerChangedLine(row), 'This week: Ada. Last week: Ben.');
+    final info = CallBookRow.fromJson({
+      'customer_id': 8,
+      'name': 'Info Shop',
+      'owner_name': 'Asha',
+      'typical_goods': ['Zippers'],
+      'last_purchased_at': '2026-11-01T10:00:00+03:00',
+    });
+    expect(info.ownerName, 'Asha');
+    expect(info.typicalGoods, ['Zippers']);
+    final mine = CallBookRow.fromJson({
+      'customer_id': 5,
+      'name': 'Mine',
+      'hold': {'held_by': 'Ann', 'held_by_me': true},
+    });
+    expect(mine.blockedForMe, isFalse);
+  });
+
+  test('unit: day log parses callers without phones', () {
+    final log = CallDayLog.fromJson({
+      'day': '2026-11-24',
+      'count': 1,
+      'page': 1,
+      'page_size': 50,
+      'callers': ['Ada', 'Ben'],
+      'results': [
+        {
+          'customer_id': 9,
+          'name': 'Market Stall',
+          'called_by': 'Ada',
+          'outcome': 'called',
+          'request_summary': 'Wants cups',
+          'called_at': '2026-11-24T10:00:00+03:00',
+        },
+      ],
+    });
+    expect(log.callers, ['Ada', 'Ben']);
+    expect(log.results.single.calledBy, 'Ada');
+    expect(callOutcomeLabel('ask_later'), 'Call later');
+    expect(jsonEncode(log.callers).contains('07'), isFalse);
+  });
+
+  test('stress: claim and caller helpers stay stable', () {
+    for (var i = 0; i < 200; i++) {
+      final name = 'Staff$i';
+      expect(
+        dayClaimBlockedLine(heldBy: name, heldByMe: false),
+        contains('claimed this customer for today'),
+      );
+      expect(dayClaimBlockedLine(heldBy: name, heldByMe: true), '');
+      final line = callerNamesLine(List.filled((i % 8) + 1, name));
+      expect(line.contains('0718'), isFalse);
+      expect(line.toLowerCase().contains('phone'), isFalse);
+    }
+  });
+
+  test('security: day claim and day log never embed phones', () {
+    final line = dayClaimBlockedLine(heldBy: 'Mercy', heldByMe: false);
+    expect(line.contains('0718'), isFalse);
+    expect(line.toLowerCase().contains('phone'), isFalse);
+    final log = CallDayLog.fromJson({
+      'day': '2026-11-24',
+      'count': 0,
+      'page': 1,
+      'page_size': 50,
+      'callers': ['Ada'],
+      'results': [],
+    });
+    expect(log.callers.join(',').contains('07'), isFalse);
+  });
+
   test('a recorded customer stays off the working list', () {
     final rows = visibleCallRows([
       _row(id: 1, name: 'Not Called Shop'),
@@ -146,7 +348,7 @@ void main() {
           seen = request.url;
           if (request.url.path.endsWith('/mark/')) {
             return http.Response(
-              jsonEncode({'error': 'Could not record this call.'}),
+              jsonEncode({'error': 'Could not save this call.'}),
               400,
             );
           }
@@ -175,9 +377,13 @@ void main() {
     expect(seen!.queryParameters['status'], 'not_called');
     expect(seen!.queryParameters['page_size'], '10');
     expect(seen!.queryParameters['weekday'], '0');
+    expect(seen!.queryParameters.containsKey('search'), isFalse);
+    final found = await api.fetch(weekday: 0, search: 'Javala');
+    expect(found.isSuccess, isTrue);
+    expect(seen!.queryParameters['search'], 'Javala');
     final failed = await api.mark(customerId: 4, outcome: 'called');
     expect(failed.isFailure, isTrue);
-    expect('${(failed as Failure).error}', 'Could not record this call.');
+    expect('${(failed as Failure).error}', 'Could not save this call.');
     expect('${(failed as Failure).error}'.contains('0718'), isFalse);
   });
 
@@ -232,6 +438,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Not Called Shop'), findsOneWidget);
     expect(find.text('Monday · Starehe'), findsOneWidget);
+    expect(find.byKey(const Key('call_book_summary')), findsOneWidget);
+    expect(find.text('1 called · 1 not called · 2 on plan'), findsOneWidget);
     expect(find.text('Called Shop'), findsNothing);
     expect(find.text('Page 1 of 3'), findsOneWidget);
     await tester.tap(find.byKey(const Key('call_next_page')));
@@ -240,11 +448,97 @@ void main() {
 
     await tester.tap(find.byKey(const Key('call_previous_page')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('call_customer_1')));
     await tester.tap(find.byKey(const Key('call_customer_1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('call_save')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('call_save')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('call_save')));
     await tester.pumpAndSettle();
-    expect(find.text('Not Called Shop'), findsNothing);
+    expect(find.byKey(const Key('call_customer_1')), findsNothing);
     expect(find.textContaining('already has a result'), findsOneWidget);
+  });
+
+  testWidgets('search keeps a customer who was already called', (tester) async {
+    final api = _FakeApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [callBookApiProvider.overrideWithValue(api)],
+        child: const MaterialApp(home: CallBookPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('call_book_search')), 'Called');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(api.lastSearch, 'Called');
+    expect(find.text('Called Shop'), findsOneWidget);
+    expect(find.textContaining('0718'), findsNothing);
+  });
+
+  testWidgets('a customer someone else has cannot be opened', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [callBookApiProvider.overrideWithValue(_BlockedApi())],
+        child: const MaterialApp(home: CallBookPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Mercy claimed this customer for today'),
+      findsOneWidget,
+    );
+    expect(find.text('Blocked'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('call_customer_9')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('call_save')), findsNothing);
+    expect(find.textContaining('0718'), findsNothing);
+  });
+
+  testWidgets('integration: who called tab loads the day log without phones', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [callBookApiProvider.overrideWithValue(_FakeApi())],
+        child: const MaterialApp(home: CallBookPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('call_tab_day_log')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('call_day_log')), findsOneWidget);
+    expect(find.textContaining('Callers that day: Ada'), findsOneWidget);
+    expect(find.text('Called Shop'), findsOneWidget);
+    expect(find.textContaining('0718'), findsNothing);
+  });
+
+  testWidgets('module: day log request hits the shared day-log endpoint', (tester) async {
+    Uri? seen;
+    final tokens = InMemoryTokenStore();
+    await tokens.writeTokens(access: 'a', refresh: 'r');
+    final api = CallBookApi(
+      ApiClient(
+        env: const AppEnv(flavor: AppFlavor.dev, apiBaseUrl: 'http://example.com/api'),
+        tokenStore: tokens,
+        httpClient: MockClient((request) async {
+          seen = request.url;
+          return http.Response(
+            jsonEncode({
+              'day': '2026-11-25',
+              'count': 0,
+              'page': 1,
+              'page_size': 50,
+              'callers': [],
+              'results': [],
+            }),
+            200,
+          );
+        }),
+      ),
+    );
+    final log = await api.dayLog(date: '2026-11-25');
+    expect(log.isSuccess, isTrue);
+    expect(seen!.path, contains('call-book/day-log'));
+    expect(seen!.queryParameters['date'], '2026-11-25');
   });
 }

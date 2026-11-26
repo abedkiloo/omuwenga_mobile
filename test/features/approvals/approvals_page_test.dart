@@ -5,6 +5,7 @@ import 'package:completebyte_pos_mobile/app/routes.dart';
 import 'package:completebyte_pos_mobile/core/env/app_env.dart';
 import 'package:completebyte_pos_mobile/core/network/api_client.dart';
 import 'package:completebyte_pos_mobile/core/secure/token_store.dart';
+import 'package:completebyte_pos_mobile/core/theme/app_colors.dart';
 import 'package:completebyte_pos_mobile/features/approvals/presentation/approvals_page.dart';
 import 'package:completebyte_pos_mobile/features/auth/domain/auth_session.dart';
 import 'package:completebyte_pos_mobile/features/auth/domain/permission_set.dart';
@@ -234,6 +235,32 @@ void main() {
     expect(find.text('Maize Flour'), findsOneWidget);
     expect(find.textContaining('KES 500'), findsWidgets);
     expect(find.byKey(const Key('approval_sheet_approve')), findsOneWidget);
+    final approve = tester.widget<FilledButton>(
+      find.byKey(const Key('approval_sheet_approve')),
+    );
+    expect(
+      approve.style?.backgroundColor?.resolve({}),
+      AppColors.success,
+    );
+    final ret = tester.widget<FilledButton>(
+      find.byKey(const Key('approval_sheet_reject')),
+    );
+    expect(
+      ret.style?.backgroundColor?.resolve({}),
+      AppColors.warning,
+    );
+  });
+
+  testWidgets('corrected: waiting approval rows use the action color label', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _approverWithSaleOverrides(),
+        child: const MaterialApp(home: ApprovalsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Waiting for your approval'), findsOneWidget);
+    expect(find.textContaining('07'), findsNothing);
   });
 
   testWidgets('home shows Approvals quick action when permitted', (tester) async {

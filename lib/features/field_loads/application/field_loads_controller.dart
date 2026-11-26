@@ -34,7 +34,9 @@ class FieldLoadsState {
       if (load.id == selectedId) return load;
     }
     for (final load in loads) {
-      if (load.isOpen || load.isPending) return load;
+      if (load.isOpen || load.isPending || load.isAwaitingIssue || load.isIssueRejected) {
+        return load;
+      }
     }
     return loads.first;
   }
@@ -69,15 +71,15 @@ class FieldLoadsController extends Notifier<FieldLoadsState> {
     state = FieldLoadsState(book: state.book, selectedId: loadId);
   }
 
-  /// Record a sale. Returns an error sentence, or null on success.
+  /// Record one sale of one or many products already on the load.
   ///
-  /// [quantity] is 1–100000 and cannot exceed what is still unsold. The
-  /// server does not take the units off the shop shelf again.
+  /// [lines] holds 1–40 products. Each quantity is 1–100000 and cannot
+  /// exceed what is still unsold. [amountPaid] is for the whole sale.
+  /// Returns an error sentence, or null on success. The server does not
+  /// take the units off the shop shelf again.
   Future<String?> sell({
     required int loadId,
-    required int productId,
-    int? variantId,
-    required int quantity,
+    required List<Map<String, dynamic>> lines,
     int? customerId,
     required String amountPaid,
     String paymentMethod = 'cash',
@@ -85,10 +87,8 @@ class FieldLoadsController extends Notifier<FieldLoadsState> {
     return _mutate(
       _api.sell(
         loadId,
-        fieldLoadSellBody(
-          productId: productId,
-          variantId: variantId,
-          quantity: quantity,
+        fieldLoadSellLinesBody(
+          lines: lines,
           customerId: customerId,
           amountPaid: amountPaid,
           paymentMethod: paymentMethod,
@@ -108,6 +108,30 @@ class FieldLoadsController extends Notifier<FieldLoadsState> {
         for (final line in lines)
           {'line_id': line.id, 'quantity_returned': returned[line.id] ?? 0},
       ]),
+    );
+  }
+
+  /// Write a new load for [agentId]. Shop stock leaves only after manager OK
+  /// when the writer cannot approve.
+  ///
+  /// [lines] holds 1–40 `{product_id, quantity}` maps. Returns an error
+  /// sentence, or null on success.
+  Future<String?> createLoad({
+    required int agentId,
+    required List<Map<String, dynamic>> lines,
+  }) {
+    return _mutate(
+      _api.create(fieldLoadIssueBody(agentId: agentId, lines: lines)),
+    );
+  }
+
+  /// Resubmit a sent-back load. Shop stock does not move until approval.
+  Future<String?> reviseIssue({
+    required int loadId,
+    required List<Map<String, dynamic>> lines,
+  }) {
+    return _mutate(
+      _api.reviseIssue(loadId, {'lines': lines.take(40).toList()}),
     );
   }
 

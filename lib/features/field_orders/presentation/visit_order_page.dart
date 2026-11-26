@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../design_system/chrome/cb_commit_confirm.dart';
+import '../../../design_system/chrome/notes_field.dart';
 import '../../../design_system/chrome/cb_flow_header.dart';
 import '../../../design_system/chrome/cb_qty_stepper.dart';
 import '../../../design_system/chrome/cb_search_field.dart';
@@ -84,7 +85,7 @@ class _VisitOrderPageState extends ConsumerState<VisitOrderPage> {
     }
     if (product.newSalePriceUnset && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(CatalogProduct.newSalePriceUnsetLabel)),
+        const SnackBar(content: Text(CatalogProduct.pricedStockCanBeSold)),
       );
     }
   }
@@ -180,7 +181,7 @@ class _VisitOrderPageState extends ConsumerState<VisitOrderPage> {
     }
     final confirmed = await showCommitConfirm(
       context: context,
-      title: 'Place this field sale?',
+      title: 'Place this field order?',
       description:
           'The office will pack it and mark it ready for pickup. Nothing is sent until you confirm.',
       rows: visitOrderCommitRows(
@@ -249,9 +250,9 @@ class _VisitOrderPageState extends ConsumerState<VisitOrderPage> {
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: CbFlowHeader(
-          title: 'Field sale',
+          title: 'Field order',
           leadingIcon: Icons.assignment_outlined,
-          subtitle: 'Sales visit',
+          subtitle: 'Order from the road',
           onBack: _handleBack,
         ),
         body: Column(
@@ -1050,7 +1051,7 @@ class _ProductsStepState extends ConsumerState<_ProductsStep> {
                                   children: [
                                     if (p.newSalePriceUnset)
                                       Text(
-                                        CatalogProduct.newSalePriceUnsetLabel,
+                                        CatalogProduct.pricedStockCanBeSold,
                                         key: Key('visit_price_unset_${p.id}'),
                                         style: theme.textTheme.bodySmall
                                             ?.copyWith(
@@ -1672,14 +1673,10 @@ class _ReviewStep extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        TextField(
+        notesField(
           key: const Key('visit_notes'),
           controller: notesController,
-          decoration: const InputDecoration(
-            labelText: 'Notes for the office (optional)',
-            border: OutlineInputBorder(),
-          ),
-          maxLines: 2,
+          label: 'Notes for the office (optional)',
           onChanged: onNotes,
         ),
         const SizedBox(height: 12),

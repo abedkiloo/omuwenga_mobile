@@ -95,6 +95,23 @@ void main() {
     test('parse helpers and payload', () {
       final sticky = DailyNote.fromJson(_noteJson());
       final general = DailyNote.fromJson(_noteJson(id: 2, sticky: false));
+      expect(sticky.reviews, isEmpty);
+      final reviewed = DailyNote.fromJson({
+        ..._noteJson(done: true),
+        'reviews': [
+          {
+            'id': 9,
+            'reviewer_id': 20,
+            'reviewer_name': 'Ann',
+            'status': 'pending',
+            'comment': '',
+            'phone': '0711555001',
+          },
+        ],
+      });
+      expect(reviewed.needsReview, isTrue);
+      expect(reviewed.reviews.single.reviewerName, 'Ann');
+      expect(reviewed.reviews.single.toString().contains('0711'), isFalse);
       expect(sticky.isSticky, isTrue);
       expect(general.isGeneral, isTrue);
       expect(sticky.kindLabel, 'Must tick');
@@ -636,6 +653,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('daily_notes_add')));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('daily_note_assign_person')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.byKey(const Key('daily_note_assign_person')), findsOneWidget);
       await tester.tap(find.byKey(const Key('daily_note_assign_role')));
       await tester.pumpAndSettle();
@@ -739,6 +761,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('daily_notes_everyone')));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('daily_note_assign_everyone')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(
         find.byKey(const Key('daily_note_assign_everyone')),
         findsOneWidget,
@@ -890,6 +917,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('daily_notes_add')));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('daily_note_assign_role')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.tap(find.byKey(const Key('daily_note_assign_role')));
       await tester.pumpAndSettle();
       await tester.drag(find.byType(ListView).last, const Offset(0, -280));
@@ -903,6 +935,85 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('daily_note_save')));
       await tester.tap(find.byKey(const Key('daily_note_save')));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('marks a finished note reviewed without showing a phone', (tester) async {
+      String? posted;
+      final api = _api(
+        MockClient((request) async {
+          if (request.url.path.contains('/reviewers/')) {
+            return http.Response(
+              jsonEncode([
+                {'id': 7, 'display_name': 'Rita'},
+              ]),
+              200,
+            );
+          }
+          if (request.url.path.contains('/complete/')) {
+            posted = request.body;
+            return http.Response(
+              jsonEncode({
+                ..._noteJson(done: true),
+                'reviews': [
+                  {
+                    'id': 9,
+                    'reviewer_id': 20,
+                    'reviewer_name': 'Ann',
+                    'status': 'reviewed',
+                    'comment': 'Looks correct',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (request.url.path.contains('/tasks/')) {
+            return http.Response(jsonEncode([]), 200);
+          }
+          if (request.method == 'GET' && request.url.path.contains('/notes/')) {
+            return http.Response(
+              jsonEncode([
+                {
+                  ..._noteJson(done: true),
+                  'reviews': [
+                    {
+                      'id': 9,
+                      'reviewer_id': 20,
+                      'reviewer_name': 'Ann',
+                      'status': 'pending',
+                      'comment': '',
+                    },
+                  ],
+                },
+              ]),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({'error': 'Could not mark this reviewed.'}),
+            400,
+          );
+        }),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authSessionSeedProvider.overrideWithValue(_notesSession()),
+            dailyNotesApiProvider.overrideWithValue(api),
+          ],
+          child: const MaterialApp(home: DailyNotesPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('note_review_waiting_1')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('daily_note_open_1')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('0711'), findsNothing);
+      await tester.enterText(find.byKey(const Key('note_review_comment_1')), 'Looks correct');
+      await tester.tap(find.byKey(const Key('note_review_finish_1')));
+      await tester.pumpAndSettle();
+      expect(posted, contains('Looks correct'));
+      expect(posted!.contains('0711'), isFalse);
     });
   });
 }

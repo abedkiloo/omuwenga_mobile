@@ -17,27 +17,33 @@ class CallBookApi {
 
   final ApiClient _client;
 
-  /// Load one day page.
+  /// Load one day page, or a name, phone, or code search.
   ///
   /// [weekday] is 0–4. [page] is 1 or more. [pageSize] is clamped to 1–10.
-  /// The request always asks for `not_called`, so a recorded customer is
-  /// absent unless their call-later time is due.
+  /// [search] is 0–100 characters. Blank keeps the uncalled list for that
+  /// day. A search asks the server to look through the whole week, including
+  /// customers already called. The request still sends `not_called`; the
+  /// server ignores that filter while a search is present.
   ///
   /// Returns the page, or a failure whose message has no added phone number.
   Future<Result<CallBookPageData>> fetch({
     required int weekday,
     int page = 1,
     int pageSize = kCallBookPageSize,
+    String search = '',
   }) async {
     final safePage = page < 1 ? 1 : page;
     final safeSize = pageSize.clamp(1, kCallBookPageSize);
     final safeDay = weekday.clamp(0, 4);
+    final term = search.trim();
+    final safeTerm = term.length > 100 ? term.substring(0, 100) : term;
     final query = [
       'scope=week',
       'status=not_called',
       'page=$safePage',
       'page_size=$safeSize',
       'weekday=$safeDay',
+      if (safeTerm.isNotEmpty) 'search=${Uri.encodeQueryComponent(safeTerm)}',
     ].join('&');
     final response = await _client.get('sales/call-book/?$query');
     return _decode(response, CallBookPageData.fromJson);
@@ -72,13 +78,36 @@ class CallBookApi {
 
   /// Reserve the customer while the number is copied.
   ///
-  /// [customerId] is a positive customer id. The hold lasts the minutes
-  /// configured on the server (1–30).
+  /// [customerId] is a positive customer id. Same-day claims last until the
+  /// end of the Nairobi calendar day. Older short holds last 1–30 minutes.
   ///
   /// Returns success, or the server message.
   Future<Result<bool>> hold(int customerId) async {
     final response = await _client.post('sales/call-book/$customerId/hold/');
     return _ok(response);
+  }
+
+  /// Who called on one Nairobi calendar day.
+  ///
+  /// [date] is `YYYY-MM-DD`, or blank for today. [page] is 1 or more.
+  /// [pageSize] is clamped to 1–100. Phone numbers are never returned.
+  ///
+  /// Returns the day log, or a failure whose message has no phone number.
+  Future<Result<CallDayLog>> dayLog({
+    String date = '',
+    int page = 1,
+    int pageSize = 50,
+  }) async {
+    final safePage = page < 1 ? 1 : page;
+    final safeSize = pageSize.clamp(1, 100);
+    final day = date.trim();
+    final query = [
+      'page=$safePage',
+      'page_size=$safeSize',
+      if (day.isNotEmpty) 'date=${Uri.encodeQueryComponent(day)}',
+    ].join('&');
+    final response = await _client.get('sales/call-book/day-log/?$query');
+    return _decode(response, CallDayLog.fromJson);
   }
 
   /// Parse a JSON object body.
@@ -119,7 +148,7 @@ class CallBookApi {
     final res = response.getOrThrow();
     if (res.statusCode < 200 || res.statusCode >= 300) {
       return Failure(
-        apiErrorMessage(res.body, fallback: 'Could not record this call.'),
+        apiErrorMessage(res.body, fallback: 'Could not save this call.'),
       );
     }
     return const Success(true);

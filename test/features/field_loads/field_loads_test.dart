@@ -1,3 +1,4 @@
+import 'package:completebyte_pos_mobile/core/theme/app_colors.dart';
 import 'package:completebyte_pos_mobile/features/auth/domain/module_features.dart';
 import 'package:completebyte_pos_mobile/features/auth/domain/permission_set.dart';
 import 'package:completebyte_pos_mobile/features/auth/domain/persona.dart';
@@ -8,9 +9,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-FieldLoadBook _book({required String status, bool canApprove = false}) {
+FieldLoadBook _book({
+  required String status,
+  bool canApprove = false,
+  bool canIssue = false,
+}) {
   return FieldLoadBook(
-    canIssue: false,
+    canIssue: canIssue,
     canApprove: canApprove,
     loads: [
       FieldLoad(
@@ -86,8 +91,105 @@ void main() {
         'client_channel': 'mobile',
       },
     );
+    expect(
+      fieldLoadSellLinesBody(
+        lines: const [
+          {'product_id': 2, 'quantity': 1},
+          {'product_id': 3, 'quantity': 2},
+        ],
+        amountPaid: '150',
+        customerId: 7,
+      ),
+      {
+        'lines': [
+          {'product_id': 2, 'quantity': 1},
+          {'product_id': 3, 'quantity': 2},
+        ],
+        'customer_id': 7,
+        'amount_paid': '150',
+        'payment_method': 'cash',
+        'client_channel': 'mobile',
+      },
+    );
+    expect(
+      fieldLoadSellLinesBody(
+        lines: const [
+          {'product_id': 2, 'quantity': 1},
+        ],
+        amountPaid: '99',
+        customerId: 7,
+        paymentMethod: 'credit',
+      ),
+      {
+        'lines': [
+          {'product_id': 2, 'quantity': 1},
+        ],
+        'customer_id': 7,
+        'amount_paid': '0',
+        'payment_method': 'debt',
+        'client_channel': 'mobile',
+      },
+    );
+    expect(fieldLoadPaymentIsDebt('credit'), isTrue);
+    expect(fieldLoadPaymentIsDebt('debt'), isTrue);
+    expect(fieldLoadPaymentIsDebt('cash'), isFalse);
     expect(fieldLoadMissing(taken: 20, sold: 10, returned: 8), 2);
     expect(fieldLoadMissing(taken: 20, sold: 10, returned: null), isNull);
+    expect(
+      fieldLoadIssueBody(
+        agentId: 9,
+        lines: const [
+          {'product_id': 2, 'quantity': 4},
+          {'product_id': 3, 'quantity': 1},
+        ],
+      ),
+      {
+        'agent_id': 9,
+        'lines': [
+          {'product_id': 2, 'quantity': 4},
+          {'product_id': 3, 'quantity': 1},
+        ],
+      },
+    );
+  });
+
+  test('unit: no-sales helpers match open vs closed loads', () {
+    const empty = FieldLoad(
+      id: 1,
+      status: 'open',
+      agentName: 'Asha',
+      expected: '0.00',
+      collected: '0.00',
+      lines: [
+        FieldLoadLine(
+          id: 1,
+          productId: 2,
+          productName: 'Cups',
+          taken: 10,
+          sold: 0,
+          returned: null,
+          missing: null,
+          stillOut: 10,
+          available: 10,
+        ),
+      ],
+    );
+    expect(fieldLoadHasSales(empty), isFalse);
+    expect(fieldLoadNoSalesLabel(empty), 'No sales yet on this load.');
+    expect(
+      fieldLoadNoSalesLabel(empty.copyWithClosed()),
+      'No sales on this load.',
+    );
+  });
+
+  test('unit: field_load_issue permission is separate from approve', () {
+    final issuer = PermissionSet([
+      const PermissionGrant(module: 'agents', action: 'field_load'),
+      const PermissionGrant(module: 'agents', action: 'field_load_issue'),
+    ]);
+    expect(issuer.canViewFieldLoad, isTrue);
+    expect(issuer.canIssueFieldLoad, isTrue);
+    expect(issuer.canApproveFieldLoad, isFalse);
   });
 
   test('the feature flag and permission both have to be on', () {
@@ -136,6 +238,40 @@ void main() {
     expect(find.textContaining('07'), findsNothing);
   });
 
+  testWidgets('corrected: agent with canIssue can create when no load is out', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          fieldLoadsProvider.overrideWith(
+            () => _ReadyLoads(
+              const FieldLoadBook(canIssue: true, canApprove: false, loads: []),
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: FieldLoadsPage()),
+      ),
+    );
+    expect(find.byKey(const Key('field_load_create')), findsOneWidget);
+    expect(find.text('Create field load'), findsOneWidget);
+    expect(find.textContaining('07'), findsNothing);
+  });
+
+  testWidgets('corrected: sent-back load shows revise for the issuer', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          fieldLoadsProvider.overrideWith(
+            () => _ReadyLoads(_book(status: 'issue_rejected', canIssue: true)),
+          ),
+        ],
+        child: const MaterialApp(home: FieldLoadsPage()),
+      ),
+    );
+    expect(find.byKey(const Key('field_load_revise')), findsOneWidget);
+    expect(find.text('Correct and send again'), findsOneWidget);
+    expect(find.text('Record a field sale'), findsNothing);
+  });
+
   testWidgets('a manager can accept a load that is waiting', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -149,6 +285,14 @@ void main() {
     );
     expect(find.text('Approve reconciliation'), findsOneWidget);
     expect(find.text('Send back for correction'), findsOneWidget);
+    expect(find.byKey(const Key('field_load_send_back_return')), findsOneWidget);
+    final sendBack = tester.widget<FilledButton>(
+      find.byKey(const Key('field_load_send_back_return')),
+    );
+    expect(
+      sendBack.style?.backgroundColor?.resolve({}),
+      AppColors.warning,
+    );
     expect(find.text('Record a field load sale'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -170,9 +314,120 @@ void main() {
     expect(find.text('Record a field sale'), findsOneWidget);
     await tester.tap(find.text('Record a field sale'));
     await tester.pumpAndSettle();
-    expect(find.text('Save sale'), findsOneWidget);
+    expect(find.byKey(const Key('field_load_sale_goods')), findsOneWidget);
+    expect(find.text('Continue to payment'), findsOneWidget);
+    expect(find.text('Save sale'), findsNothing);
     expect(find.text('My available stock'), findsNothing);
+    expect(find.textContaining('Select the goods first'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('field_load_qty_1')), '1');
+    await tester.pump();
     expect(find.text('KES 150'), findsWidgets);
+    await tester.tap(find.byKey(const Key('field_load_sale_continue')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('field_load_sale_pay')), findsOneWidget);
+    expect(find.text('Save sale'), findsOneWidget);
+    expect(find.text('Debt'), findsOneWidget);
+    expect(find.text('Credit'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('corrected: open load with no sales shows empty-state copy', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          fieldLoadsProvider.overrideWith(
+            () => _ReadyLoads(
+              FieldLoadBook(
+                canIssue: false,
+                canApprove: false,
+                loads: [
+                  FieldLoad(
+                    id: 4,
+                    status: 'open',
+                    agentName: 'Asha',
+                    expected: '0.00',
+                    collected: '0.00',
+                    unitsTaken: 10,
+                    unitsSold: 0,
+                    lines: const [
+                      FieldLoadLine(
+                        id: 1,
+                        productId: 9,
+                        productName: 'Cups',
+                        taken: 10,
+                        sold: 0,
+                        returned: null,
+                        missing: null,
+                        stillOut: 10,
+                        available: 10,
+                        unitPrice: '150.00',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: FieldLoadsPage()),
+      ),
+    );
+    expect(find.byKey(const Key('field_load_no_sales')), findsOneWidget);
+    expect(find.text('No sales yet on this load.'), findsWidgets);
+    expect(find.textContaining('07'), findsNothing);
+  });
+
+  testWidgets('security: debt sale requires a customer before save', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          fieldLoadsProvider.overrideWith(() => _ReadyLoads(_book(status: 'open'))),
+        ],
+        child: const MaterialApp(home: FieldLoadsPage()),
+      ),
+    );
+    await tester.tap(find.text('Record a field sale'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('field_load_qty_1')), '1');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('field_load_sale_continue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Debt'));
+    await tester.pump();
+    expect(find.text('Choose customer (required for debt)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('field_load_save')));
+    await tester.pump();
+    expect(find.text('Choose a customer for a debt sale.'), findsOneWidget);
+    expect(find.textContaining('07'), findsNothing);
+  });
+
+  test('unit: pending field-load sale parses waiting status', () {
+    final sale = FieldLoadSale.fromJson({
+      'id': 9,
+      'sale_number': 'S-9',
+      'total': '150.00',
+      'amount_paid': '150.00',
+      'payment_method': 'cash',
+      'customer_name': 'Duka',
+      'status': 'pending_approval',
+    });
+    expect(sale.isAwaitingApproval, isTrue);
+    expect(sale.status, 'pending_approval');
+  });
+}
+
+extension on FieldLoad {
+  FieldLoad copyWithClosed() {
+    return FieldLoad(
+      id: id,
+      status: 'accepted',
+      agentName: agentName,
+      expected: expected,
+      collected: collected,
+      lines: lines,
+      sales: sales,
+      unitsTaken: unitsTaken,
+      unitsSold: unitsSold,
+    );
+  }
 }

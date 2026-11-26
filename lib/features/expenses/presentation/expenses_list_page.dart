@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/format/money.dart';
+import '../../../design_system/chrome/notes_field.dart';
 import '../../../core/media/image_upload_guard.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../design_system/chrome/cb_bounded_sheet.dart';
@@ -40,6 +41,16 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage> {
     });
   }
 
+  Future<void> _openClaim() async {
+    final saved = await showCbBoundedSheet<bool>(
+      context: context,
+      builder: (_) => const _ClaimSheet(),
+    );
+    if (saved == true && mounted) {
+      await ref.read(expensesProvider.notifier).load();
+    }
+  }
+
   Future<void> _openForm({Expense? expense}) async {
     final saved = await showCbBoundedSheet<bool>(
       context: context,
@@ -73,8 +84,10 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage> {
     final session = ref.watch(authControllerProvider).session;
     final canCreate = session?.permissions.canCreateExpenses ?? false;
     final canView = session?.permissions.canViewExpenses ?? false;
+    final canClaim = (session?.permissions.canClaimExpenses ?? false) &&
+        (session?.features.isExpenseClaimsEnabled ?? true);
 
-    if (!canView) {
+    if (!canView && !canClaim) {
       return const Scaffold(
         body: Center(
           child: Padding(
@@ -93,6 +106,12 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage> {
       appBar: AppBar(
         title: const Text('Expenses'),
         actions: [
+          if (canClaim)
+            TextButton(
+              key: const Key('expenses_claim'),
+              onPressed: _openClaim,
+              child: const Text('Claim'),
+            ),
           IconButton(
             key: const Key('expenses_refresh'),
             onPressed: () => ref.read(expensesProvider.notifier).load(),
@@ -189,6 +208,7 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage> {
                                                 if (expense.expenseDate
                                                     .isNotEmpty)
                                                   expense.expenseDate,
+                                                if (expense.isClaim) 'Claim',
                                                 if (expense.needsRedo)
                                                   'Needs redo',
                                               ].join(' · '),
@@ -233,14 +253,53 @@ class _ExpenseDetailSheet extends ConsumerStatefulWidget {
 }
 
 class _ExpenseDetailSheetState extends ConsumerState<_ExpenseDetailSheet> {
-  bool _rejectOpen = false;
   late bool _needsRedo = widget.expense.needsRedo;
-  final _reason = TextEditingController();
 
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
+  /// Asks why this expense is being returned.
+  ///
+  /// [title] is the dialog heading, at most 80 characters. The reason must
+  /// be 1–300 characters. Cancel returns null. Does not save the expense.
+  Future<String?> _askReturnReason(String title) async {
+    var reason = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(title),
+          content: TextField(
+            key: const Key('expense_return_reason'),
+            autofocus: true,
+            maxLength: 300,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Why are you returning it?',
+              hintText: 'For example, the receipt is missing',
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (value) => reason = value,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              key: const Key('expense_return_confirm'),
+              onPressed: () {
+                final text = reason.trim();
+                if (text.isEmpty || text.length > 300) return;
+                Navigator.pop(context, true);
+              },
+              child: const Text('Return'),
+            ),
+          ],
+        );
+      },
+    );
+    if (ok != true) return null;
+    final text = reason.trim();
+    if (text.isEmpty || text.length > 300) return null;
+    return text;
   }
 
   @override
@@ -339,72 +398,93 @@ class _ExpenseDetailSheetState extends ConsumerState<_ExpenseDetailSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (expense.isPending && canApprove) ...[
-                    if (_rejectOpen) ...[
-                      TextField(
-                        controller: _reason,
-                        decoration: const InputDecoration(
-                          labelText: 'Why are you returning this?',
-                          border: OutlineInputBorder(),
+                  if (expense.isPending &&
+                      expense.isClaim &&
+                      (session?.permissions.canDecideExpenseClaims ?? false) &&
+                      (session?.features.isExpenseClaimsEnabled ?? true) &&
+                      expense.createdById != session?.user.id) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            key: Key('claim_approve_${expense.id}'),
+                            onPressed: state.saving
+                                ? null
+                                : () => act(
+                                      () => ref
+                                          .read(expensesProvider.notifier)
+                                          .decideClaim(expense.id, 'approved'),
+                                    ),
+                            child: const Text('Approve'),
+                          ),
                         ),
-                        maxLines: 2,
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: state.saving
-                                  ? null
-                                  : () => setState(() => _rejectOpen = false),
-                              child: const Text('Cancel'),
-                            ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            key: Key('claim_return_${expense.id}'),
+                            onPressed: state.saving
+                                ? null
+                                : () async {
+                                    final reason = await _askReturnReason(
+                                      'Return this claim',
+                                    );
+                                    if (reason == null) return;
+                                    await act(
+                                      () => ref
+                                          .read(expensesProvider.notifier)
+                                          .decideClaim(
+                                            expense.id,
+                                            'rejected',
+                                            reason: reason,
+                                          ),
+                                    );
+                                  },
+                            child: const Text('Return'),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.destructive,
-                              ),
-                              onPressed: state.saving
-                                  ? null
-                                  : () => act(
-                                        () => ref
-                                            .read(expensesProvider.notifier)
-                                            .reject(expense.id, _reason.text),
-                                      ),
-                              child: const Text('Confirm return'),
-                            ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (expense.isPending && canApprove && !expense.isClaim) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            key: Key('expense_approve_${expense.id}'),
+                            onPressed: state.saving
+                                ? null
+                                : () => act(
+                                      () => ref
+                                          .read(expensesProvider.notifier)
+                                          .approve(expense.id),
+                                    ),
+                            child: const Text('Approve'),
                           ),
-                        ],
-                      ),
-                    ] else
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton(
-                              key: Key('expense_approve_${expense.id}'),
-                              onPressed: state.saving
-                                  ? null
-                                  : () => act(
-                                        () => ref
-                                            .read(expensesProvider.notifier)
-                                            .approve(expense.id),
-                                      ),
-                              child: const Text('Approve'),
-                            ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            key: Key('expense_return_${expense.id}'),
+                            onPressed: state.saving
+                                ? null
+                                : () async {
+                                    final reason = await _askReturnReason(
+                                      'Return this expense',
+                                    );
+                                    if (reason == null) return;
+                                    await act(
+                                      () => ref
+                                          .read(expensesProvider.notifier)
+                                          .reject(expense.id, reason),
+                                    );
+                                  },
+                            child: const Text('Return'),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: state.saving
-                                  ? null
-                                  : () => setState(() => _rejectOpen = true),
-                              child: const Text('Return'),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                   ],
                   if (canApprove) ...[
                     OutlinedButton(
@@ -721,6 +801,7 @@ class _ExpenseFormSheetState extends ConsumerState<_ExpenseFormSheet> {
       initialDate: initial,
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 1)),
+      initialEntryMode: DatePickerEntryMode.calendar,
     );
     if (picked == null) return;
     setState(() {
@@ -1038,15 +1119,9 @@ class _ExpenseFormSheetState extends ConsumerState<_ExpenseFormSheet> {
                   ),
                 ],
                 const SizedBox(height: 12),
-                TextField(
+                notesField(
                   controller: _notes,
-                  textInputAction: TextInputAction.next,
-                  scrollPadding: const EdgeInsets.only(bottom: 140),
-                  decoration: const InputDecoration(
-                    labelText: 'Notes (optional)',
-                    border: OutlineInputBorder(),
-                  ),
-                  maxLines: 2,
+                  label: 'Notes (optional)',
                 ),
                 if (state.makerCheckerEnabled) ...[
                   const SizedBox(height: 12),
@@ -1082,6 +1157,89 @@ class _ExpenseFormSheetState extends ConsumerState<_ExpenseFormSheet> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Sheet where a staff member claims money they spent.
+///
+/// Amount is typed as text (0.01–99999999.99). Description is 1–500
+/// characters. The day defaults to today on the server. Sending does not
+/// approve the claim.
+class _ClaimSheet extends ConsumerStatefulWidget {
+  const _ClaimSheet();
+
+  @override
+  ConsumerState<_ClaimSheet> createState() => _ClaimSheetState();
+}
+
+class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
+  final _amount = TextEditingController();
+  final _description = TextEditingController();
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final saving = ref.watch(expensesProvider).saving;
+    return Material(
+      color: AppColors.surface,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Claim money you spent', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            const Text('It appears in Expenses. A manager approves it.'),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('expense_claim_amount'),
+              controller: _amount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Amount',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('expense_claim_description'),
+              controller: _description,
+              decoration: const InputDecoration(
+                labelText: 'What was this for?',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const Spacer(),
+            FilledButton(
+              key: const Key('expense_claim_send'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final err = await ref.read(expensesProvider.notifier).claim(
+                            amount: _amount.text,
+                            description: _description.text,
+                          );
+                      if (!context.mounted) return;
+                      if (err != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(err)),
+                        );
+                        return;
+                      }
+                      Navigator.of(context).pop(true);
+                    },
+              child: const Text('Send claim'),
+            ),
+          ],
+        ),
       ),
     );
   }
