@@ -423,18 +423,26 @@ class _NoteBoardColumn extends ConsumerWidget {
                                         materialTapTargetSize:
                                             MaterialTapTargetSize.shrinkWrap,
                                       ),
-                                    for (final column in kNoteBoardColumns)
-                                      if (column.id != columnId)
-                                        ActionChip(
-                                          key: Key(
-                                            'daily_note_move_${note.id}_${column.id}',
+                                    if (canToggleDailyNote(
+                                      note,
+                                      userId,
+                                      viewAll: viewAll,
+                                    ))
+                                      for (final column in kNoteBoardColumns)
+                                        if (column.id != columnId)
+                                          ActionChip(
+                                            key: Key(
+                                              'daily_note_move_${note.id}_${column.id}',
+                                            ),
+                                            label: Text(column.title),
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            onPressed: () => ref
+                                                .read(
+                                                  dailyNotesProvider.notifier,
+                                                )
+                                                .moveNote(note.id, column.id),
                                           ),
-                                          label: Text(column.title),
-                                          visualDensity: VisualDensity.compact,
-                                          onPressed: () => ref
-                                              .read(dailyNotesProvider.notifier)
-                                              .moveNote(note.id, column.id),
-                                        ),
                                   ],
                                 ),
                               ],
