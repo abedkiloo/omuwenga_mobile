@@ -85,7 +85,9 @@ class DailyNotesController extends StateNotifier<DailyNotesState> {
     }
     state = state.copyWith(
       notes: notes.getOrThrow(),
-      tasks: tasks.isSuccess ? tasks.getOrThrow() : const [],
+      tasks: tasks.isSuccess
+          ? sortDailyTasks(tasks.getOrThrow())
+          : const [],
       staff: staff,
       roles: roles,
       loading: false,
@@ -314,10 +316,10 @@ class DailyNotesController extends StateNotifier<DailyNotesState> {
     final updated = result.getOrThrow();
     state = state.copyWith(
       acting: false,
-      tasks: [
+      tasks: sortDailyTasks([
         for (final t in state.tasks)
           if (t.id == id) updated else t,
-      ],
+      ]),
     );
     return true;
   }

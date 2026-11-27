@@ -48,6 +48,7 @@ Map<String, dynamic> _noteJson({
   int id = 1,
   bool sticky = true,
   bool done = false,
+  bool inProgress = false,
   int assigned = 20,
 }) {
   return {
@@ -57,6 +58,8 @@ Map<String, dynamic> _noteJson({
     'content': sticky ? 'Count first' : 'Quiet day',
     'is_sticky': sticky,
     'is_done': done,
+    'in_progress': done ? false : inProgress,
+    'board_column': done ? 'past' : (inProgress ? 'doing' : 'todo'),
     'author': 9,
     'author_name': 'Bea',
     'assigned_to': assigned,
@@ -122,8 +125,23 @@ void main() {
         'past',
       );
       expect(
-        DailyNote.fromJson({..._noteJson(), 'in_progress': true}).boardColumn,
+        DailyNote.fromJson({
+          ..._noteJson(done: true),
+          'board_column': 'doing',
+          'in_progress': true,
+        }).boardColumn,
+        'past',
+      );
+      expect(
+        DailyNote.fromJson(_noteJson(inProgress: true)).boardColumn,
         'doing',
+      );
+      expect(
+        sortDailyTasks([
+          DailyTaskItem.fromJson(_taskJson(id: 1, done: true)),
+          DailyTaskItem.fromJson(_taskJson(id: 2, done: false)),
+        ]).first.id,
+        2,
       );
       expect(
         DailyNote.fromJson({
@@ -135,7 +153,7 @@ void main() {
       expect(
         notesForBoardColumn([
           DailyNote.fromJson(_noteJson()),
-          DailyNote.fromJson({..._noteJson(id: 2), 'in_progress': true}),
+          DailyNote.fromJson(_noteJson(id: 2, inProgress: true)),
         ], 'doing').single.id,
         2,
       );
@@ -447,7 +465,15 @@ void main() {
               request.url.path.contains('/notes/')) {
             return http.Response(jsonEncode(_noteJson(done: true)), 200);
           }
-          if (request.url.path.contains('/toggle-done/')) {
+          if (request.url.path.contains('/notes/') &&
+              request.url.path.contains('/toggle-done/')) {
+            return http.Response(
+              jsonEncode(_noteJson(done: true, inProgress: false)),
+              200,
+            );
+          }
+          if (request.url.path.contains('/tasks/') &&
+              request.url.path.contains('/toggle-done/')) {
             return http.Response(jsonEncode(_taskJson(done: true)), 200);
           }
           if (request.method == 'PATCH') {
@@ -494,8 +520,12 @@ void main() {
       );
       expect(await notes.updateNote(id: 1, content: 'Edited copy'), isTrue);
       expect(await notes.moveNote(1, 'doing'), isTrue);
+      expect(notes.state.notes.single.boardColumn, 'doing');
       expect(await notes.toggleNote(1), isTrue);
+      expect(notes.state.notes.single.isDone, isTrue);
+      expect(notes.state.notes.single.boardColumn, 'past');
       expect(await notes.toggleTask(3), isTrue);
+      expect(notes.state.tasks.single.isDone, isTrue);
 
       final gate = StickyNotesGateController(api);
       await gate.load();
@@ -536,8 +566,13 @@ void main() {
           if (request.url.path.contains('/blocking/')) {
             return http.Response(jsonEncode([_noteJson()]), 200);
           }
-          if (request.url.path.contains('/toggle-done/')) {
+          if (request.url.path.contains('/notes/') &&
+              request.url.path.contains('/toggle-done/')) {
             return http.Response(jsonEncode(_noteJson(done: true)), 200);
+          }
+          if (request.url.path.contains('/tasks/') &&
+              request.url.path.contains('/toggle-done/')) {
+            return http.Response(jsonEncode(_taskJson(done: true)), 200);
           }
           if (request.url.path.contains('/tasks/')) {
             return http.Response(jsonEncode([_taskJson()]), 200);
@@ -576,6 +611,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('daily_note_tick_1')));
       await tester.pumpAndSettle();
+      // Mark done moves the note from To do into Past on the board.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('daily_notes_column_past')),
+          matching: find.byKey(const Key('daily_note_1')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('daily_notes_column_todo')),
+          matching: find.byKey(const Key('daily_note_1')),
+        ),
+        findsNothing,
+      );
 
       await tester.pumpWidget(
         UncontrolledProviderScope(

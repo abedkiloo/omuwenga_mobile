@@ -242,15 +242,29 @@ const kNoteBoardColumns = [
 ];
 
 String parseNoteBoardColumn(Map<String, dynamic> json) {
+  // Done always wins — Mark done must land in Past even with a stale
+  // board_column / in_progress flag on the payload.
+  if (json['is_done'] == true) return 'past';
   final raw = (json['board_column'] ?? '').toString().trim().toLowerCase();
   if (raw == 'todo' || raw == 'doing' || raw == 'past') return raw;
-  if (json['is_done'] == true) return 'past';
   if (json['in_progress'] == true) return 'doing';
   return 'todo';
 }
 
 List<DailyNote> notesForBoardColumn(Iterable<DailyNote> notes, String column) {
   return [for (final n in notes) if (n.boardColumn == column) n];
+}
+
+/// Open tasks first, then done — mirrors web ``sortDailyTasks``.
+///
+/// [tasks] may be empty. Returns a new list; does not mutate [tasks].
+List<DailyTaskItem> sortDailyTasks(Iterable<DailyTaskItem> tasks) {
+  final rows = List<DailyTaskItem>.from(tasks);
+  rows.sort((a, b) {
+    if (a.isDone != b.isDone) return a.isDone ? 1 : -1;
+    return b.id.compareTo(a.id);
+  });
+  return rows;
 }
 
 bool sessionCanAssignDailyNotes({
