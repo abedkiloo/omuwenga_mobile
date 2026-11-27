@@ -178,6 +178,68 @@ void main() {
     expect(expense.needsRedo, isTrue);
   });
 
+  test('owner can edit rejected expenses with create or claim', () {
+    final rejected = Expense.fromJson({
+      'id': 7,
+      'expense_number': 'EXP-7',
+      'amount': '80.00',
+      'description': 'Returned',
+      'status': 'rejected',
+      'created_by': 3,
+      'is_claim': false,
+    });
+    expect(
+      rejected.canUserEdit(
+        makerCheckerEnabled: true,
+        canUpdate: false,
+        canCreate: true,
+        canClaim: false,
+        currentUserId: 3,
+      ),
+      isTrue,
+    );
+    expect(
+      rejected.canUserEdit(
+        makerCheckerEnabled: true,
+        canUpdate: false,
+        canCreate: true,
+        canClaim: false,
+        currentUserId: 9,
+      ),
+      isFalse,
+    );
+
+    final claim = Expense.fromJson({
+      'id': 8,
+      'expense_number': 'EXP-8',
+      'amount': '20.00',
+      'description': 'Fare',
+      'status': 'rejected',
+      'created_by': 4,
+      'is_claim': true,
+    });
+    expect(
+      claim.canUserEdit(
+        makerCheckerEnabled: false,
+        canUpdate: false,
+        canCreate: false,
+        canClaim: true,
+        currentUserId: 4,
+      ),
+      isTrue,
+    );
+    expect(
+      claim.canUserEdit(
+        makerCheckerEnabled: false,
+        canUpdate: false,
+        canCreate: false,
+        canClaim: true,
+        currentUserId: 99,
+      ),
+      isFalse,
+    );
+  });
+
   test('a claim keeps the flag and drops a phone field', () {
     final expense = Expense.fromJson({
       'id': 8,

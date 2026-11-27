@@ -541,4 +541,84 @@ void main() {
     expect(seen!.path, contains('call-book/day-log'));
     expect(seen!.queryParameters['date'], '2026-11-25');
   });
+
+  test('corrected: hold then mark posts save after calling', () async {
+    final seen = <String>[];
+    final tokens = InMemoryTokenStore();
+    await tokens.writeTokens(access: 'a', refresh: 'r');
+    final api = CallBookApi(
+      ApiClient(
+        env: const AppEnv(flavor: AppFlavor.dev, apiBaseUrl: 'http://example.com/api'),
+        tokenStore: tokens,
+        httpClient: MockClient((request) async {
+          seen.add('${request.method} ${request.url.path}');
+          if (request.url.path.contains('/hold/')) {
+            return http.Response(
+              jsonEncode({'day_claim': true, 'expires_at': '2026-11-26T23:59:59+03:00'}),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({'called_this_week': true, 'updated': false, 'outcome': 'called'}),
+            200,
+          );
+        }),
+      ),
+    );
+    final held = await api.hold(22);
+    final marked = await api.mark(
+      customerId: 22,
+      outcome: 'called',
+      summary: 'Called her informed her about the arrival of vecro in two weeks time',
+    );
+    expect(held.isSuccess, isTrue);
+    expect(marked.isSuccess, isTrue);
+    expect(seen.any((row) => row.contains('/hold/')), isTrue);
+    expect(seen.any((row) => row.contains('/mark/')), isTrue);
+  });
+
+  test('security: hold error body does not invent a phone number', () async {
+    final tokens = InMemoryTokenStore();
+    await tokens.writeTokens(access: 'a', refresh: 'r');
+    final api = CallBookApi(
+      ApiClient(
+        env: const AppEnv(flavor: AppFlavor.dev, apiBaseUrl: 'http://example.com/api'),
+        tokenStore: tokens,
+        httpClient: MockClient((request) async {
+          return http.Response(
+            jsonEncode({'error': 'Could not reserve this customer. Please try again.'}),
+            500,
+          );
+        }),
+      ),
+    );
+    final failed = await api.hold(9);
+    expect(failed.isFailure, isTrue);
+    expect('${(failed as Failure).error}', isNot(contains('0718')));
+    expect('${(failed as Failure).error}', contains('Could not reserve'));
+  });
+
+  test('stress: many mark attempts stay successful for empty notes', () async {
+    var marks = 0;
+    final tokens = InMemoryTokenStore();
+    await tokens.writeTokens(access: 'a', refresh: 'r');
+    final api = CallBookApi(
+      ApiClient(
+        env: const AppEnv(flavor: AppFlavor.dev, apiBaseUrl: 'http://example.com/api'),
+        tokenStore: tokens,
+        httpClient: MockClient((request) async {
+          marks += 1;
+          return http.Response(
+            jsonEncode({'called_this_week': true, 'updated': marks > 1, 'outcome': 'unreachable'}),
+            200,
+          );
+        }),
+      ),
+    );
+    for (var i = 0; i < 40; i++) {
+      final result = await api.mark(customerId: 3, outcome: 'unreachable', summary: '');
+      expect(result.isSuccess, isTrue);
+    }
+    expect(marks, 40);
+  });
 }

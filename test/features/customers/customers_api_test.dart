@@ -201,6 +201,22 @@ void main() {
       isEmpty,
     );
 
+    final withPin = CustomerDetail.fromDetailJson({
+      'customer': {
+        'id': 5,
+        'name': 'Pinned Duka',
+        'latitude': -1.2921,
+        'longitude': 36.8219,
+        'location_accuracy': 12.5,
+        'address': 'Near stage',
+        'county': 'Nairobi',
+      },
+    });
+    expect(withPin.hasLocationPing, isTrue);
+    expect(withPin.latitude, closeTo(-1.2921, 0.0001));
+    expect(withPin.longitude, closeTo(36.8219, 0.0001));
+    expect(withPin.locationAccuracy, closeTo(12.5, 0.01));
+
     final byBalance = CustomerLedgerEntry.fromJson({
       'id': 2,
       'transaction_type': 'credit',

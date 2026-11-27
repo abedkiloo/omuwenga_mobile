@@ -115,10 +115,37 @@ class Expense {
       kExpensePaymentMethods[paymentMethod] ?? paymentMethod;
 
   /// Aligns with web `financialRecordEditable` when maker-checker is on.
+  ///
+  /// [makerCheckerEnabled] locks posted rows (`approved` / `paid`) when true.
+  /// Voided rows are never editable. Returns false only for those locks.
   bool isEditable({required bool makerCheckerEnabled}) {
     if (isVoided) return false;
     if (makerCheckerEnabled && isPosted) return false;
     return true;
+  }
+
+  /// Whether this user may open Edit / resubmit — mirrors BE `CanUpdateExpense`.
+  ///
+  /// [makerCheckerEnabled] follows [isEditable]. [canUpdate] is `expenses.update`
+  /// (any non-voided). Owners with [canCreate] may edit own pending/rejected;
+  /// claim owners with [canClaim] may edit own pending/rejected claims.
+  /// [currentUserId] is the signed-in user id (null → false for owner paths).
+  bool canUserEdit({
+    required bool makerCheckerEnabled,
+    required bool canUpdate,
+    required bool canCreate,
+    required bool canClaim,
+    required int? currentUserId,
+  }) {
+    if (isVoided) return false;
+    if (canUpdate) {
+      return isEditable(makerCheckerEnabled: makerCheckerEnabled) || isPosted;
+    }
+    if (!isPending && !isRejected) return false;
+    if (currentUserId == null || createdById == null) return false;
+    if (createdById != currentUserId) return false;
+    if (canCreate) return true;
+    return isClaim && canClaim;
   }
 
   factory Expense.fromJson(Map<String, dynamic> json) {

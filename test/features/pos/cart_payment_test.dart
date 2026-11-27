@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:completebyte_pos_mobile/features/pos/domain/cart.dart';
 import 'package:completebyte_pos_mobile/features/pos/domain/payment.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -286,6 +288,14 @@ void main() {
       expect(body['mpesa_destination'], 'bank');
       expect(body['payment_method'], 'mpesa');
       expect(body['pos_surface'], 'mobile');
+      // Multipart receipt uploads send items as one JSON string of line maps.
+      final encodedItems = jsonEncode(body['items']);
+      final decoded = jsonDecode(encodedItems);
+      expect(decoded, isA<List>());
+      expect(decoded, hasLength(1));
+      expect(decoded.single, isA<Map>());
+      expect(decoded.single['product_id'], 1);
+      expect(decoded.single['quantity'], 1);
     });
 
     test('partial payment blocked when store setting is off', () {

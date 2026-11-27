@@ -308,10 +308,14 @@ class _ExpenseDetailSheetState extends ConsumerState<_ExpenseDetailSheet> {
     final state = ref.watch(expensesProvider);
     final session = ref.watch(authControllerProvider).session;
     final canApprove = sessionCanApproveExpenses(session);
-    final canUpdate = session?.permissions.canUpdateExpenses ?? false;
     final canDelete = session?.permissions.canDeleteExpenses ?? false;
-    final editable = expense.isEditable(
+    final perms = session?.permissions;
+    final canEdit = expense.canUserEdit(
       makerCheckerEnabled: state.makerCheckerEnabled,
+      canUpdate: perms?.canUpdateExpenses ?? false,
+      canCreate: perms?.canCreateExpenses ?? false,
+      canClaim: perms?.canClaimExpenses ?? false,
+      currentUserId: session?.user.id,
     );
 
     Future<void> act(Future<String?> Function() run) async {
@@ -509,8 +513,9 @@ class _ExpenseDetailSheetState extends ConsumerState<_ExpenseDetailSheet> {
                     ),
                     const SizedBox(height: 8),
                   ],
-                  if (expense.isRejected) ...[
+                  if (expense.isRejected && canEdit) ...[
                     FilledButton(
+                      key: Key('expense_resubmit_${expense.id}'),
                       onPressed: state.saving
                           ? null
                           : () => act(
@@ -522,8 +527,9 @@ class _ExpenseDetailSheetState extends ConsumerState<_ExpenseDetailSheet> {
                     ),
                     const SizedBox(height: 8),
                   ],
-                  if (editable && canUpdate)
+                  if (canEdit)
                     OutlinedButton(
+                      key: Key('expense_edit_${expense.id}'),
                       onPressed: () => Navigator.of(context).pop('edit'),
                       child: const Text('Edit'),
                     ),
