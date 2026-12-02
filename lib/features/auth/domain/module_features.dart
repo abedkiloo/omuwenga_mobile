@@ -99,6 +99,12 @@ class ModuleFeatures {
   /// Stock a field agent carries, sells, and accounts for.
   bool get isFieldLoadEnabled => isEnabled('sales', 'field_load');
 
+  /// Product sizes/colours. Field loads still open the picker when a product
+  /// reports ``has_variants`` even if this flag is off (API requires
+  /// ``variant_id``).
+  bool get isProductVariantsEnabled =>
+      isEnabled('products', 'product_variants');
+
   /// Weekly call book. On unless Module Settings turns it off.
   bool get isCallBookEnabled => isEnabled('customers', 'call_book');
 
