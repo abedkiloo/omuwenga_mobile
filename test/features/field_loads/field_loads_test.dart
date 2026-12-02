@@ -362,11 +362,17 @@ void main() {
     expect(find.text('Record a field sale'), findsOneWidget);
     await tester.tap(find.text('Record a field sale'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('field_load_sale_goods')), findsOneWidget);
-    expect(find.text('Continue to payment'), findsOneWidget);
+    expect(find.byKey(const Key('field_load_sale_customer')), findsOneWidget);
+    expect(find.text('Who is buying?'), findsOneWidget);
+    expect(find.textContaining('Choose the customer first'), findsOneWidget);
+    expect(find.byKey(const Key('field_load_sale_goods')), findsNothing);
     expect(find.text('Save sale'), findsNothing);
     expect(find.text('My available stock'), findsNothing);
-    expect(find.textContaining('Select the goods first'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('field_load_sale_continue_customer')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('field_load_sale_goods')), findsOneWidget);
+    expect(find.text('What are they taking?'), findsOneWidget);
+    expect(find.text('Continue to payment'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('field_load_qty_1')), '1');
     await tester.pump();
     expect(find.text('KES 150'), findsWidgets);
@@ -377,6 +383,28 @@ void main() {
     expect(find.text('Debt'), findsOneWidget);
     expect(find.text('Credit'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('corrected: field sale starts with customer before products', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          fieldLoadsProvider.overrideWith(() => _ReadyLoads(_book(status: 'open'))),
+        ],
+        child: const MaterialApp(home: FieldLoadsPage()),
+      ),
+    );
+    await tester.tap(find.text('Record a field sale'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('field_load_sale_customer')), findsOneWidget);
+    expect(find.byKey(const Key('field_load_sale_pick_customer')), findsOneWidget);
+    expect(find.byKey(const Key('field_load_qty_1')), findsNothing);
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('field_load_sale_continue_customer')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('field_load_sale_goods')), findsOneWidget);
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    expect(find.byKey(const Key('field_load_qty_1')), findsOneWidget);
   });
 
   testWidgets('corrected: open load with no sales shows empty-state copy', (tester) async {
@@ -436,6 +464,9 @@ void main() {
     );
     await tester.tap(find.text('Record a field sale'));
     await tester.pumpAndSettle();
+    // Walk-in through customer step, then products, then debt without a name.
+    await tester.tap(find.byKey(const Key('field_load_sale_continue_customer')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('field_load_qty_1')), '1');
     await tester.pump();
     await tester.tap(find.byKey(const Key('field_load_sale_continue')));
@@ -444,8 +475,9 @@ void main() {
     await tester.pump();
     expect(find.text('Choose customer (required for debt)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('field_load_save')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Choose a customer for a debt sale.'), findsOneWidget);
+    expect(find.byKey(const Key('field_load_sale_customer')), findsOneWidget);
     expect(find.textContaining('07'), findsNothing);
   });
 

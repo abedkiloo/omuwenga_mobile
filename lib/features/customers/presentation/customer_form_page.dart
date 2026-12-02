@@ -224,6 +224,10 @@ class _CustomerFormPageState extends ConsumerState<CustomerFormPage> {
     _latitude = detail.latitude;
     _longitude = detail.longitude;
     _locationAccuracy = detail.locationAccuracy;
+    // Existing pin is live — not "skipped". User can still Snap again.
+    if (_hasLocationPing) {
+      _locationSkipped = false;
+    }
     _replaceGoods(detail.typicalGoods);
   }
 

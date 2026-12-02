@@ -32,8 +32,8 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   CustomerSummary? _customer;
   String _payment = 'cash';
   String _panel = 'stock';
-  /// Field sale sub-step: choose products first, then payment.
-  String _salePhase = 'goods';
+  /// Field sale sub-steps: customer → products → payment.
+  String _salePhase = 'customer';
   bool _paidEdited = false;
   bool _busy = false;
 
@@ -513,27 +513,126 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
     );
   }
 
+  /// Compact step marker for the field-sale wizard (1–3).
+  Widget _saleStepHeader({
+    required int step,
+    required String title,
+    required String hint,
+  }) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Step $step of 3',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        _stepTitle(title),
+        Text(hint),
+        const SizedBox(height: 8),
+        if (_customer != null) ...[
+          Container(
+            key: const Key('field_load_sale_customer_chip'),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              'Customer: ${_customer!.name}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
   Widget _saleStep(FieldLoad load) {
     final selling = load.lines.where((line) => line.available > 0).toList();
     final total = _basketTotal(selling);
     final chosen = _saleLines(selling);
+
+    if (_salePhase == 'customer') {
+      return Column(
+        key: const Key('field_load_sale_customer'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _saleStepHeader(
+            step: 1,
+            title: 'Who is buying?',
+            hint:
+                'Choose the customer first. Walk-in is fine for a full cash or M-Pesa payment.',
+          ),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton.tonal(
+              key: const Key('field_load_sale_pick_customer'),
+              onPressed: _busy ? null : () => _pickCustomer(),
+              child: Text(
+                _customer == null ? 'Choose customer' : _customer!.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_customer != null)
+            TextButton(
+              key: const Key('field_load_sale_clear_customer'),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _customer = null),
+              child: const Text('Use walk-in instead'),
+            ),
+          const SizedBox(height: 16),
+          CbPrimaryButton(
+            key: const Key('field_load_sale_continue_customer'),
+            label: _customer == null
+                ? 'Continue as walk-in'
+                : 'Continue to products',
+            onPressed: () => setState(() => _salePhase = 'goods'),
+          ),
+        ],
+      );
+    }
+
     if (_salePhase == 'goods') {
       return Column(
         key: const Key('field_load_sale_goods'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _stepTitle('Record a field sale'),
-          const Text(
-            'Select the goods first. Enter a quantity for each product in this sale. Leave the others at zero.',
+          _saleStepHeader(
+            step: 2,
+            title: 'What are they taking?',
+            hint:
+                'Enter a quantity for each product in this sale. Leave the others at zero.',
           ),
-          const SizedBox(height: 8),
+          TextButton(
+            key: const Key('field_load_sale_back_customer'),
+            onPressed:
+                _busy ? null : () => setState(() => _salePhase = 'customer'),
+            child: const Text('Change customer'),
+          ),
+          const SizedBox(height: 4),
           for (final line in selling) ...[
             Text(line.productName, maxLines: 1, overflow: TextOverflow.ellipsis),
             Text('Available: ${line.available}'),
             const SizedBox(height: 4),
             Row(
               children: [
-                _stepperButton(Icons.remove, () => _setQuantity(selling, line, _quantityFor(line) - 1)),
+                _stepperButton(
+                  Icons.remove,
+                  () => _setQuantity(selling, line, _quantityFor(line) - 1),
+                ),
                 Expanded(
                   child: TextField(
                     key: Key('field_load_qty_${line.id}'),
@@ -545,10 +644,18 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                       isDense: true,
                       border: OutlineInputBorder(),
                     ),
-                    onChanged: (_) => _setQuantity(selling, line, _quantityFor(line), fromField: true),
+                    onChanged: (_) => _setQuantity(
+                      selling,
+                      line,
+                      _quantityFor(line),
+                      fromField: true,
+                    ),
                   ),
                 ),
-                _stepperButton(Icons.add, () => _setQuantity(selling, line, _quantityFor(line) + 1)),
+                _stepperButton(
+                  Icons.add,
+                  () => _setQuantity(selling, line, _quantityFor(line) + 1),
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -565,7 +672,9 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
             onPressed: () {
               if (chosen.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Enter a quantity for at least one product.')),
+                  const SnackBar(
+                    content: Text('Enter a quantity for at least one product.'),
+                  ),
                 );
                 return;
               }
@@ -575,20 +684,21 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
         ],
       );
     }
+
     return Column(
       key: const Key('field_load_sale_pay'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _stepTitle('Payment'),
-        Text(
-          '${chosen.length} product${chosen.length == 1 ? '' : 's'} · ${formatKes(total, dropTrailingZeros: true)}',
-          style: Theme.of(context).textTheme.titleSmall,
+        _saleStepHeader(
+          step: 3,
+          title: 'Payment',
+          hint:
+              '${chosen.length} product${chosen.length == 1 ? '' : 's'} · ${formatKes(total, dropTrailingZeros: true)}',
         ),
-        const SizedBox(height: 8),
         TextButton(
           key: const Key('field_load_sale_back_goods'),
           onPressed: _busy ? null : () => setState(() => _salePhase = 'goods'),
-          child: const Text('Change goods'),
+          child: const Text('Change products'),
         ),
         const SizedBox(height: 8),
         const Text('Payment'),
@@ -607,6 +717,20 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
             'Debt puts the full sale on this customer\'s account. Nothing is received now.',
           ),
         ],
+        if (fieldLoadPaymentIsDebt(_payment) && _customer == null) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton(
+              key: const Key('field_load_sale_debt_pick_customer'),
+              onPressed: _busy
+                  ? null
+                  : () => _pickCustomer(requireCustomer: true),
+              child: const Text('Choose customer (required for debt)'),
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         TextField(
           controller: _paid,
@@ -620,23 +744,6 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
           ),
           onChanged: (_) => _paidEdited = true,
         ),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: OutlinedButton(
-            onPressed: _busy ? null : () => _pickCustomer(requireCustomer: fieldLoadPaymentIsDebt(_payment)),
-            child: Text(
-              _customer == null
-                  ? (fieldLoadPaymentIsDebt(_payment)
-                      ? 'Choose customer (required for debt)'
-                      : 'Choose customer')
-                  : _customer!.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ),
         const SizedBox(height: 12),
         CbPrimaryButton(
           key: const Key('field_load_save'),
@@ -647,7 +754,10 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                   final lines = _saleLines(selling);
                   if (lines.isEmpty) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Enter a quantity for at least one product.')),
+                      const SnackBar(
+                        content:
+                            Text('Enter a quantity for at least one product.'),
+                      ),
                     );
                     setState(() => _salePhase = 'goods');
                     return;
@@ -655,8 +765,11 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                   final isDebt = fieldLoadPaymentIsDebt(_payment);
                   if (isDebt && _customer == null) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Choose a customer for a debt sale.')),
+                      const SnackBar(
+                        content: Text('Choose a customer for a debt sale.'),
+                      ),
                     );
+                    setState(() => _salePhase = 'customer');
                     return;
                   }
                   final paidText = isDebt
@@ -665,22 +778,29 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                   final paidAmount = double.tryParse(paidText) ?? -1;
                   if (!isDebt && paidAmount < 0) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Enter the amount received.')),
+                      const SnackBar(
+                        content: Text('Enter the amount received.'),
+                      ),
                     );
                     return;
                   }
                   if (_payment == 'mpesa' && paidAmount != total) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('M-Pesa must pay this sale in full.')),
+                      const SnackBar(
+                        content: Text('M-Pesa must pay this sale in full.'),
+                      ),
                     );
                     return;
                   }
                   if (!isDebt && paidAmount < total && _customer == null) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Choose a customer when the sale is not fully paid.'),
+                        content: Text(
+                          'Choose a customer when the sale is not fully paid.',
+                        ),
                       ),
                     );
+                    setState(() => _salePhase = 'customer');
                     return;
                   }
                   _run(
@@ -815,9 +935,11 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   void _openSale(FieldLoad load) {
     setState(() {
       _panel = 'sale';
-      _salePhase = 'goods';
+      _salePhase = 'customer';
+      _customer = null;
+      _payment = 'cash';
       _paidEdited = false;
-      if (!fieldLoadPaymentIsDebt(_payment)) _paid.text = '';
+      _paid.text = '';
       for (final line in load.lines.where((item) => item.available > 0)) {
         _saleController(line.id).text = '';
       }
