@@ -266,4 +266,30 @@ void main() {
     );
     expect((await api.fetchActiveHolding()).getOrThrow(), isNull);
   });
+
+  test('corrected: cancelHolding posts cancel-holding path', () async {
+    final api = apiWith(
+      MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, contains('/sales/42/cancel-holding/'));
+        return http.Response(jsonEncode({'status': 'cancelled'}), 200);
+      }),
+    );
+    final result = await api.cancelHolding(42);
+    expect(result.isSuccess, isTrue);
+  });
+
+  test('security: cancelHolding surfaces API error without leaking body fields', () async {
+    final api = apiWith(
+      MockClient(
+        (_) async => http.Response(
+          jsonEncode({'detail': 'Only holding sales can be cancelled.'}),
+          400,
+        ),
+      ),
+    );
+    final result = await api.cancelHolding(99);
+    expect(result.isFailure, isTrue);
+    expect('$result', isNot(contains('mpesa')));
+  });
 }

@@ -316,7 +316,8 @@ int? fieldLoadMissing({required int taken, required int sold, int? returned}) {
 /// Body to create or revise a field load.
 ///
 /// [agentId] is the carrier login id (own id for Field Sales). [lines] holds
-/// 1–40 maps with `product_id` and whole `quantity` from 1 to 100000.
+/// 1–40 maps with `product_id`, whole `quantity` from 1 to 100000, and
+/// optional `variant_id` when the product has sizes/colours.
 Map<String, dynamic> fieldLoadIssueBody({
   required int agentId,
   required List<Map<String, dynamic>> lines,

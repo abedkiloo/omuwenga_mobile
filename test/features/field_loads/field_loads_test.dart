@@ -153,6 +153,54 @@ void main() {
     );
   });
 
+  test('corrected: issue and sell bodies keep variant_id on load lines', () {
+    expect(
+      fieldLoadIssueBody(
+        agentId: 3,
+        lines: const [
+          {'product_id': 22, 'variant_id': 55, 'quantity': 2},
+        ],
+      ),
+      {
+        'agent_id': 3,
+        'lines': [
+          {'product_id': 22, 'variant_id': 55, 'quantity': 2},
+        ],
+      },
+    );
+    expect(
+      fieldLoadSellBody(
+        productId: 22,
+        variantId: 55,
+        quantity: 1,
+        amountPaid: '50',
+        customerId: 7,
+      ),
+      {
+        'product_id': 22,
+        'variant_id': 55,
+        'quantity': 1,
+        'customer_id': 7,
+        'amount_paid': '50',
+        'payment_method': 'cash',
+        'client_channel': 'mobile',
+      },
+    );
+    final parsed = FieldLoadLine.fromJson({
+      'id': 9,
+      'product_id': 22,
+      'variant_id': 55,
+      'product_name': 'Field Shirt · L / Gold',
+      'quantity_taken': 2,
+      'quantity_sold': 0,
+      'still_out': 2,
+      'available': 2,
+      'unit_price': '50.00',
+    });
+    expect(parsed.variantId, 55);
+    expect(parsed.productId, 22);
+  });
+
   test('unit: no-sales helpers match open vs closed loads', () {
     const empty = FieldLoad(
       id: 1,

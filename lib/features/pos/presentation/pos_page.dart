@@ -481,6 +481,27 @@ class _PosPageState extends ConsumerState<PosPage> {
     ).showSnackBar(SnackBar(content: Text('$product has no available stock.')));
   }
 
+  /// Cancel server holding when abandoning a normal draft (web parity).
+  ///
+  /// Returned-for-correction carts keep their [PosCart.holdingId] until
+  /// checkout — [PosCart.returnComment] marks those.
+  Future<void> _abandonHoldingIfNeeded() async {
+    final cart = ref.read(cartControllerProvider);
+    final holdingId = cart.holdingId;
+    final returned = (cart.returnComment ?? '').trim().isNotEmpty;
+    if (holdingId == null || returned) return;
+    final result = await ref.read(posApiProvider).cancelHolding(holdingId);
+    if (!mounted) return;
+    result.when(
+      success: (_) {},
+      failure: (error, _) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$error')),
+        );
+      },
+    );
+  }
+
   Future<void> _confirmClearCart() async {
     final clear = await showDialog<bool>(
       context: context,
@@ -503,6 +524,8 @@ class _PosPageState extends ConsumerState<PosPage> {
       ),
     );
     if (clear == true) {
+      await _abandonHoldingIfNeeded();
+      if (!mounted) return;
       ref.read(cartControllerProvider.notifier).clear();
     }
   }
@@ -527,7 +550,13 @@ class _PosPageState extends ConsumerState<PosPage> {
         ],
       ),
     );
-    return ok ?? false;
+    if (ok == true) {
+      await _abandonHoldingIfNeeded();
+      if (!mounted) return false;
+      ref.read(cartControllerProvider.notifier).clear();
+      return true;
+    }
+    return false;
   }
 
   Future<void> _openCartSheet() async {

@@ -229,6 +229,30 @@ class PosApi {
     return Success(_parseCatalogPage(res.body, page: page, pageSize: pageSize));
   }
 
+  /// Abandon a draft holding so it is cancelled (not left in history).
+  ///
+  /// Mirrors web `salesAPI.cancelHolding`. Call when clearing or leaving a
+  /// cart that still has [holdingId], unless the cart was returned for
+  /// correction (keep that holding until checkout).
+  ///
+  /// Args:
+  ///   holdingId: Positive sale primary key in `holding` status.
+  ///
+  /// Returns:
+  ///   [Success] on 2xx; [Failure] with a safe message otherwise.
+  Future<Result<void>> cancelHolding(int holdingId) async {
+    final response = await _client.post('sales/$holdingId/cancel-holding/');
+    if (response.isFailure) {
+      final f = response as Failure;
+      return Failure(f.error, f.stackTrace);
+    }
+    final res = response.getOrThrow();
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      return Failure(PosApiException(_safeError(res.body)));
+    }
+    return const Success(null);
+  }
+
   /// Open holding for this user; returned-for-correction carts are preferred.
   Future<Result<Map<String, dynamic>?>> fetchActiveHolding() async {
     final response = await _client.get('sales/active-holding/');
