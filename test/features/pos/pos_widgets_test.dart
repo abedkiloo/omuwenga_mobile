@@ -297,7 +297,7 @@ void main() {
             amountPaid: 200,
             change: 50,
             servedByName: 'Amina',
-            items: const [
+            items: [
               CartLine(
                 productId: 1,
                 name: 'Cement',

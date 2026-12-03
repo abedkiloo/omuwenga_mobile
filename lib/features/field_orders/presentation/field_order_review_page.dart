@@ -301,16 +301,17 @@ class _FieldOrderCartPageState extends ConsumerState<FieldOrderCartPage> {
                     itemBuilder: (context, i) {
                       final line = cart.lines[i];
                       return _FieldOrderLineCard(
+                        key: ValueKey(line.entryId),
                         line: line,
                         onSetQuantity: (qty) => ref
                             .read(fieldOrderCartProvider.notifier)
-                            .setQuantity(line.lineKey, qty),
+                            .setQuantity(line.entryId, qty),
                         onSetPrice: (raw) {
                           final parsed = double.tryParse(raw.trim());
                           final error = ref
                               .read(fieldOrderCartProvider.notifier)
                               .setUnitPrice(
-                                line.lineKey,
+                                line.entryId,
                                 parsed ?? double.nan,
                               );
                           if (error != null && context.mounted) {
@@ -321,7 +322,7 @@ class _FieldOrderCartPageState extends ConsumerState<FieldOrderCartPage> {
                         },
                         onRemove: () => ref
                             .read(fieldOrderCartProvider.notifier)
-                            .removeLine(line.lineKey),
+                            .removeLine(line.entryId),
                       );
                     },
                   ),
@@ -350,6 +351,7 @@ class _FieldOrderCartPageState extends ConsumerState<FieldOrderCartPage> {
 
 class _FieldOrderLineCard extends StatefulWidget {
   const _FieldOrderLineCard({
+    super.key,
     required this.line,
     required this.onSetQuantity,
     required this.onSetPrice,
@@ -415,7 +417,7 @@ class _FieldOrderLineCardState extends State<_FieldOrderLineCard> {
     final markedUp = line.unitPrice > line.catalogPrice + 0.009;
 
     return Card(
-      key: Key('fo_line_${line.lineKey}'),
+      key: Key('fo_line_${line.entryId}'),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
         child: Column(
@@ -473,7 +475,7 @@ class _FieldOrderLineCardState extends State<_FieldOrderLineCard> {
                   width: 88,
                   height: 36,
                   child: TextField(
-                    key: Key('fo_line_price_${line.lineKey}'),
+                    key: Key('fo_line_price_${line.entryId}'),
                     controller: _priceController,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,

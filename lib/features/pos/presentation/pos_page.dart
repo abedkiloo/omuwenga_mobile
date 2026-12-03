@@ -892,16 +892,17 @@ class _PosPageState extends ConsumerState<PosPage> {
                         const SizedBox(height: 8),
                         for (final line in cart.lines) ...[
                           _CartLineCard(
+                            key: ValueKey(line.entryId),
                             line: line,
                             onQuantityChanged: (qty) => ref
                                 .read(cartControllerProvider.notifier)
-                                .setQuantity(line.lineKey, qty),
+                                .setQuantity(line.entryId, qty),
                             onPriceChanged: (raw) {
                               final parsed = double.tryParse(raw.trim());
                               final error = ref
                                   .read(cartControllerProvider.notifier)
                                   .setUnitPrice(
-                                    line.lineKey,
+                                    line.entryId,
                                     parsed ?? double.nan,
                                   );
                               if (error != null && context.mounted) {
@@ -1292,6 +1293,7 @@ class _CategoryChip extends StatelessWidget {
 
 class _CartLineCard extends StatefulWidget {
   const _CartLineCard({
+    super.key,
     required this.line,
     required this.onQuantityChanged,
     required this.onPriceChanged,
@@ -1442,9 +1444,9 @@ class _CartLineCardState extends State<_CartLineCard> {
                   quantity: line.quantity,
                   min: 0,
                   max: stock,
-                  decrementKey: Key('pos_dec_${line.lineKey}'),
-                  incrementKey: Key('pos_inc_${line.lineKey}'),
-                  valueKey: Key('pos_qty_${line.lineKey}'),
+                  decrementKey: Key('pos_dec_${line.entryId}'),
+                  incrementKey: Key('pos_inc_${line.entryId}'),
+                  valueKey: Key('pos_qty_${line.entryId}'),
                   onChanged: widget.onQuantityChanged,
                 ),
               ),
@@ -1460,7 +1462,7 @@ class _CartLineCardState extends State<_CartLineCard> {
                 width: 72,
                 height: 36,
                 child: TextField(
-                  key: Key('pos_line_price_${line.lineKey}'),
+                  key: Key('pos_line_price_${line.entryId}'),
                   controller: _priceController,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,

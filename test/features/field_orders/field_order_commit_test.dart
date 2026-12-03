@@ -166,7 +166,7 @@ void main() {
     );
     expect(deliveryClaimRows(blank).where((r) => r.label == 'Customer').single.value, '—');
 
-    const named = FieldOrderSummary(
+    final named = FieldOrderSummary(
       id: 12,
       status: FieldOrderStatus.ready,
       siteId: 1,

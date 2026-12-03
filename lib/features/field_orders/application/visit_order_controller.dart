@@ -138,9 +138,9 @@ class VisitOrderController extends StateNotifier<VisitOrderState> {
     state = state.copyWith(lines: next, clearError: true);
   }
 
-  /// Same floor as web/POS: catalog selling price or higher.
-  String? setUnitPrice(String lineKey, double unitPrice) {
-    final index = state.lines.indexWhere((l) => l.lineKey == lineKey);
+  /// Same floor as web/POS: catalog selling price or higher (one [entryId] only).
+  String? setUnitPrice(String entryId, double unitPrice) {
+    final index = state.lines.indexWhere((l) => l.entryId == entryId);
     if (index < 0) return 'Line not found.';
     final line = state.lines[index];
     final error = saleUnitPriceOverrideError(
@@ -154,24 +154,24 @@ class VisitOrderController extends StateNotifier<VisitOrderState> {
     return null;
   }
 
-  void setQuantity(String lineKey, double quantity) {
+  void setQuantity(String entryId, double quantity) {
     if (quantity <= 0) {
       state = state.copyWith(
-        lines: state.lines.where((l) => l.lineKey != lineKey).toList(),
+        lines: state.lines.where((l) => l.entryId != entryId).toList(),
       );
       return;
     }
     state = state.copyWith(
       lines: [
         for (final l in state.lines)
-          if (l.lineKey == lineKey) l.copyWith(quantity: quantity) else l,
+          if (l.entryId == entryId) l.copyWith(quantity: quantity) else l,
       ],
     );
   }
 
-  void removeLine(String lineKey) {
+  void removeLine(String entryId) {
     state = state.copyWith(
-      lines: state.lines.where((l) => l.lineKey != lineKey).toList(),
+      lines: state.lines.where((l) => l.entryId != entryId).toList(),
     );
   }
 

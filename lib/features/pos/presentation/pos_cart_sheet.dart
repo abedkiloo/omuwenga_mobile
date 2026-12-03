@@ -117,16 +117,17 @@ class PosCartSheet extends ConsumerWidget {
                       itemBuilder: (context, index) {
                         final line = cart.lines[index];
                         return _CartSheetLine(
+                          key: ValueKey(line.entryId),
                           line: line,
                           onQuantityChanged: (qty) => ref
                               .read(cartControllerProvider.notifier)
-                              .setQuantity(line.lineKey, qty),
+                              .setQuantity(line.entryId, qty),
                           onPriceChanged: (raw) {
                             final parsed = double.tryParse(raw.trim());
                             final error = ref
                                 .read(cartControllerProvider.notifier)
                                 .setUnitPrice(
-                                  line.lineKey,
+                                  line.entryId,
                                   parsed ?? double.nan,
                                 );
                             if (error != null && context.mounted) {
@@ -137,7 +138,7 @@ class PosCartSheet extends ConsumerWidget {
                           },
                           onRemove: () => ref
                               .read(cartControllerProvider.notifier)
-                              .removeProduct(line.lineKey),
+                              .removeProduct(line.entryId),
                         );
                       },
                     ),
@@ -207,6 +208,7 @@ class PosCartSheet extends ConsumerWidget {
 
 class _CartSheetLine extends StatefulWidget {
   const _CartSheetLine({
+    super.key,
     required this.line,
     required this.onQuantityChanged,
     required this.onPriceChanged,
@@ -278,7 +280,7 @@ class _CartSheetLineState extends State<_CartSheetLine> {
     final markedUp = line.unitPrice > line.catalogPrice + 0.009;
 
     return CbSurfaceCard(
-      key: Key('pos_cart_sheet_line_${line.lineKey}'),
+      key: Key('pos_cart_sheet_line_${line.entryId}'),
       padding: const EdgeInsets.all(12),
       child: Column(
         children: [
@@ -346,9 +348,9 @@ class _CartSheetLineState extends State<_CartSheetLine> {
                 quantity: line.quantity,
                 min: 0,
                 max: stock,
-                decrementKey: Key('pos_cart_sheet_dec_${line.lineKey}'),
-                incrementKey: Key('pos_cart_sheet_inc_${line.lineKey}'),
-                valueKey: Key('pos_cart_sheet_qty_${line.lineKey}'),
+                decrementKey: Key('pos_cart_sheet_dec_${line.entryId}'),
+                incrementKey: Key('pos_cart_sheet_inc_${line.entryId}'),
+                valueKey: Key('pos_cart_sheet_qty_${line.entryId}'),
                 onChanged: widget.onQuantityChanged,
               ),
               const SizedBox(width: 8),
@@ -363,7 +365,7 @@ class _CartSheetLineState extends State<_CartSheetLine> {
                 width: 72,
                 height: 36,
                 child: TextField(
-                  key: Key('pos_cart_sheet_price_${line.lineKey}'),
+                  key: Key('pos_cart_sheet_price_${line.entryId}'),
                   controller: _priceController,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -390,7 +392,7 @@ class _CartSheetLineState extends State<_CartSheetLine> {
               ),
               const Spacer(),
               IconButton(
-                key: Key('pos_cart_sheet_remove_${line.lineKey}'),
+                key: Key('pos_cart_sheet_remove_${line.entryId}'),
                 tooltip: 'Remove item',
                 onPressed: widget.onRemove,
                 icon: const Icon(

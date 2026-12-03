@@ -1108,6 +1108,7 @@ class _CustomerExpandableCard extends StatelessWidget {
                         showPurchaseCount: true,
                       ),
                       if (customer.locationLine.isNotEmpty ||
+                          customer.hasLocationPing ||
                           customer.needsLocationFix) ...[
                         const SizedBox(height: 6),
                         Row(
@@ -1120,10 +1121,10 @@ class _CustomerExpandableCard extends StatelessWidget {
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
-                                customer.locationLine.isNotEmpty
-                                    ? customer.locationLine
+                                customer.locationDisplayLine.isNotEmpty
+                                    ? customer.locationDisplayLine
                                     : '—',
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: AppColors.mutedForeground,

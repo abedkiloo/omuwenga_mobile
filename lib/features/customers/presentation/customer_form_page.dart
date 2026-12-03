@@ -12,7 +12,6 @@ import '../../../design_system/states/async_states.dart';
 import '../../pos/application/pos_controllers.dart';
 import '../application/customers_controllers.dart';
 import '../domain/customer.dart';
-import '../domain/kenya_admin_units.dart';
 import 'kenya_location_fields.dart';
 import '../../../core/validation/field_types.dart';
 
@@ -44,9 +43,10 @@ class _CustomerFormPageState extends ConsumerState<CustomerFormPage> {
   final _phone = TextEditingController();
   final _email = TextEditingController();
   final _landmark = TextEditingController();
-  String _county = KenyaLocationDefaults.fallback.county;
-  String _subCounty = KenyaLocationDefaults.fallback.subCounty;
-  String _ward = KenyaLocationDefaults.fallback.ward;
+  // Blank until the user picks — do not pre-fill Landimawe/Starehe/Nairobi.
+  String _county = '';
+  String _subCounty = '';
+  String _ward = '';
   final _contactPerson = TextEditingController();
   final _nameFocus = FocusNode();
   final _errorKey = GlobalKey();
@@ -210,15 +210,15 @@ class _CustomerFormPageState extends ConsumerState<CustomerFormPage> {
             ? detail.county!.trim()
             : (detail.city?.trim().isNotEmpty == true
                 ? detail.city!.trim()
-                : KenyaLocationDefaults.fallback.county);
+                : '');
     _subCounty =
         detail.subCounty?.trim().isNotEmpty == true
             ? detail.subCounty!.trim()
-            : KenyaLocationDefaults.fallback.subCounty;
+            : '';
     _ward =
         detail.ward?.trim().isNotEmpty == true
             ? detail.ward!.trim()
-            : KenyaLocationDefaults.fallback.ward;
+            : '';
     _landmark.text = detail.address ?? '';
     _contactPerson.text = detail.contactPerson ?? '';
     _latitude = detail.latitude;
@@ -309,6 +309,18 @@ class _CustomerFormPageState extends ConsumerState<CustomerFormPage> {
     final emailErr = emailValidationMessage(_email.text);
     if (emailErr != null) {
       setState(() => _error = emailErr);
+      return;
+    }
+    if (_county.trim().isEmpty) {
+      setState(() => _error = 'Select a county.');
+      return;
+    }
+    if (_subCounty.trim().isEmpty) {
+      setState(() => _error = 'Select a sub-county.');
+      return;
+    }
+    if (_ward.trim().isEmpty) {
+      setState(() => _error = 'Select a ward.');
       return;
     }
     setState(() {

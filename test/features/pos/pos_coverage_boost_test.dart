@@ -64,13 +64,13 @@ void main() {
     final c = CartController();
     const p = CatalogProduct(id: 1, name: 'A', price: 10, sku: 'A1');
     c.addProduct(p);
-    c.setQuantity('1', 2);
+    c.setQuantity(c.state.lines.single.entryId, 2);
     expect(c.state.total, 20);
     expect(c.state.itemCount, 2);
     c.attachCustomer(id: 3, name: 'Ada');
     expect(c.state.customerName, 'Ada');
     c.clearCustomer();
-    c.removeProduct('1');
+    c.removeProduct(c.state.lines.single.entryId);
     c.clear();
     expect(c.state.isEmpty, isTrue);
     expect(PosPaymentMethod.other.label, 'Other');
@@ -237,7 +237,7 @@ void main() {
     );
     expect((await settingsApi.loadSettings()).isFailure, isTrue);
     expect(
-      const CartLine(
+      CartLine(
         productId: 1,
         name: 'A',
         unitPrice: 1,
@@ -653,7 +653,7 @@ void main() {
             paymentMethod: 'cash',
             amountPaid: 10,
             change: 0,
-            items: const [
+            items: [
               CartLine(productId: 1, name: 'A', unitPrice: 5, quantity: 1),
               CartLine(productId: 2, name: 'B', unitPrice: 5, quantity: 1),
             ],

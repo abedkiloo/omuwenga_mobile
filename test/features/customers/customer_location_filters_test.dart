@@ -37,6 +37,25 @@ void main() {
       expect(bad.locationIssueLabel, 'Missing location');
       expect(bad.locationLine, 'JOGOO ROAD');
     });
+
+    test('corrected: parses GPS and includes coords in locationDisplayLine', () {
+      final pinned = CustomerSummary.fromJson({
+        'id': 3,
+        'name': 'Pinned Duka',
+        'county': 'Nairobi',
+        'sub_county': 'Kamukunji',
+        'ward': 'Pumwani',
+        'latitude': -1.2833,
+        'longitude': 36.8333,
+        'location_valid': true,
+      });
+      expect(pinned.hasLocationPing, isTrue);
+      expect(pinned.locationPingLine, '-1.28330, 36.83330');
+      expect(
+        pinned.locationDisplayLine,
+        'Pumwani · Kamukunji · Nairobi · -1.28330, 36.83330',
+      );
+    });
   });
 
   group('CustomersApi location query params', () {

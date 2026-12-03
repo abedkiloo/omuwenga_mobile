@@ -115,7 +115,10 @@ extension CatalogStockFilterX on CatalogStockFilter {
 
 @immutable
 class CartLine {
-  const CartLine({
+  /// Creates a cart row. Pass [entryId] to keep a stable id; otherwise a new
+  /// unique id is allocated (needed when several rows share the same product).
+  CartLine({
+    String? entryId,
     required this.productId,
     required this.name,
     required this.unitPrice,
@@ -125,8 +128,14 @@ class CartLine {
     this.stockQuantity,
     this.variantId,
     this.variantLabel,
-  }) : catalogPrice = catalogPrice ?? unitPrice;
+  })  : entryId = entryId ?? allocateCartEntryId(),
+        catalogPrice = catalogPrice ?? unitPrice;
 
+  /// Unique row id for this cart session (not product id).
+  ///
+  /// Qty/price/remove must use this so editing one Alloy Handles line does not
+  /// rewrite every other line with the same [lineKey].
+  final String entryId;
   final int productId;
   final String name;
   final String? sku;
@@ -139,7 +148,7 @@ class CartLine {
   final int? variantId;
   final String? variantLabel;
 
-  /// Matches web `cartItemKey`: `productId` or `productId-variantId`.
+  /// Matches web `cartItemKey`: `productId` or `productId-variantId` (merge key).
   String get lineKey =>
       variantId == null ? '$productId' : '$productId-$variantId';
 
@@ -153,6 +162,7 @@ class CartLine {
 
   CartLine copyWith({double? quantity, double? unitPrice, double? catalogPrice}) {
     return CartLine(
+      entryId: entryId,
       productId: productId,
       name: name,
       sku: sku,
@@ -164,6 +174,21 @@ class CartLine {
       variantLabel: variantLabel,
     );
   }
+}
+
+int _cartEntrySeq = 0;
+
+/// Allocates a new cart [CartLine.entryId] (monotonic, session-local).
+///
+/// Returns:
+///   Strings like `e-1`, `e-2`, … (no upper bound in practice; resets only in tests).
+@visibleForTesting
+String allocateCartEntryId() => 'e-${++_cartEntrySeq}';
+
+/// Resets the entry-id sequence (tests only).
+@visibleForTesting
+void resetCartEntryIdSequence([int value = 0]) {
+  _cartEntrySeq = value < 0 ? 0 : value;
 }
 
 @immutable
@@ -234,17 +259,25 @@ class PosCart {
     );
   }
 
-  PosCart updateQuantity(String lineKey, double quantity) {
-    if (quantity <= 0) return removeLine(lineKey);
+  /// Updates quantity for a single cart row by [entryId] (not [CartLine.lineKey]).
+  ///
+  /// Args:
+  ///   entryId: [CartLine.entryId] of the row to change.
+  ///   quantity: New qty; values ≤ 0 remove that row only.
+  PosCart updateQuantity(String entryId, double quantity) {
+    if (quantity <= 0) return removeLine(entryId);
     final updated = lines
-        .map((l) => l.lineKey == lineKey ? l.copyWith(quantity: quantity) : l)
+        .map((l) => l.entryId == entryId ? l.copyWith(quantity: quantity) : l)
         .toList();
     return copyWith(lines: updated);
   }
 
-  /// Raises (or keeps) unit price. Returns an error if below selling price.
-  String? tryUpdateUnitPrice(String lineKey, double unitPrice) {
-    final index = lines.indexWhere((l) => l.lineKey == lineKey);
+  /// Validates a unit-price change for one cart row.
+  ///
+  /// Returns an error when [entryId] is missing or [unitPrice] is below the
+  /// line's catalog selling price; otherwise null.
+  String? tryUpdateUnitPrice(String entryId, double unitPrice) {
+    final index = lines.indexWhere((l) => l.entryId == entryId);
     if (index < 0) return 'Item not found in cart.';
     final line = lines[index];
     final error = saleUnitPriceOverrideError(
@@ -255,14 +288,17 @@ class PosCart {
     return null;
   }
 
-  PosCart updateUnitPrice(String lineKey, double unitPrice) {
-    final error = tryUpdateUnitPrice(lineKey, unitPrice);
+  /// Sets unit price on exactly one row ([entryId]); siblings stay unchanged.
+  ///
+  /// Throws [ArgumentError] when below selling price or the row is missing.
+  PosCart updateUnitPrice(String entryId, double unitPrice) {
+    final error = tryUpdateUnitPrice(entryId, unitPrice);
     if (error != null) {
       throw ArgumentError(error);
     }
     final updated = lines
         .map(
-          (l) => l.lineKey == lineKey ? l.copyWith(unitPrice: unitPrice) : l,
+          (l) => l.entryId == entryId ? l.copyWith(unitPrice: unitPrice) : l,
         )
         .toList();
     return copyWith(lines: updated);
@@ -270,17 +306,21 @@ class PosCart {
 
   /// Backward-compatible: updates the first line for [productId] (no variant).
   PosCart updateQuantityForProduct(int productId, double quantity) {
-    return updateQuantity('$productId', quantity);
+    final index = lines.indexWhere((l) => l.lineKey == '$productId');
+    if (index < 0) return this;
+    return updateQuantity(lines[index].entryId, quantity);
   }
 
-  PosCart removeLine(String lineKey) {
-    return copyWith(lines: lines.where((l) => l.lineKey != lineKey).toList());
+  /// Removes a single cart row by [entryId].
+  PosCart removeLine(String entryId) {
+    return copyWith(lines: lines.where((l) => l.entryId != entryId).toList());
   }
 
+  /// Removes every row whose merge [CartLine.lineKey] is bare [productId].
   PosCart removeProduct(int productId) {
-    return removeLine('$productId');
+    final key = '$productId';
+    return copyWith(lines: lines.where((l) => l.lineKey != key).toList());
   }
-
   PosCart attachCustomer({required int id, required String name}) {
     return copyWith(customerId: id, customerName: name);
   }

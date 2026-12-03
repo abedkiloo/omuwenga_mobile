@@ -84,29 +84,35 @@ class _Fields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final counties = units.sortedCounties();
-    final effectiveCounty = counties.contains(county)
-        ? county
-        : (counties.isNotEmpty ? counties.first : county);
-    final subCounties = units.subCountiesFor(effectiveCounty);
-    final effectiveSub = subCounties.contains(subCounty)
-        ? subCounty
-        : (subCounties.isNotEmpty ? subCounties.first : subCounty);
-    final wards = units.wardsFor(effectiveCounty, effectiveSub);
-    final effectiveWard = wards.contains(ward)
-        ? ward
-        : (wards.isNotEmpty ? wards.first : ward);
+    // Blank stays blank; only clear invalid non-empty picks (never force first/Landimawe).
+    final effectiveCounty = county.trim().isEmpty
+        ? ''
+        : (counties.contains(county) ? county : '');
+    final subCounties =
+        effectiveCounty.isEmpty ? const <String>[] : units.subCountiesFor(effectiveCounty);
+    final effectiveSub = subCounty.trim().isEmpty
+        ? ''
+        : (subCounties.contains(subCounty) ? subCounty : '');
+    final wards = effectiveCounty.isEmpty || effectiveSub.isEmpty
+        ? const <String>[]
+        : units.wardsFor(effectiveCounty, effectiveSub);
+    final effectiveWard = ward.trim().isEmpty
+        ? ''
+        : (wards.contains(ward) ? ward : '');
 
-    // Keep parent state aligned with what the dropdowns actually show so save
-    // does not send a stale/invalid Kenya admin combo.
-    if (counties.isNotEmpty && effectiveCounty != county) {
+    // Align parent state when a stored value is not in the catalog.
+    if (counties.isNotEmpty && county.trim().isNotEmpty && effectiveCounty != county) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         onCountyChanged(effectiveCounty);
+        onSubCountyChanged('');
+        onWardChanged('');
       });
-    } else if (subCounties.isNotEmpty && effectiveSub != subCounty) {
+    } else if (subCounty.trim().isNotEmpty && effectiveSub != subCounty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         onSubCountyChanged(effectiveSub);
+        onWardChanged('');
       });
-    } else if (wards.isNotEmpty && effectiveWard != ward) {
+    } else if (ward.trim().isNotEmpty && effectiveWard != ward) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         onWardChanged(effectiveWard);
       });
@@ -127,6 +133,9 @@ class _Fields extends StatelessWidget {
               onSubCountyChanged(subs.first);
               final w = units.wardsFor(value, subs.first);
               if (w.isNotEmpty) onWardChanged(w.first);
+            } else {
+              onSubCountyChanged('');
+              onWardChanged('');
             }
           },
         ),
@@ -136,10 +145,15 @@ class _Fields extends StatelessWidget {
           label: 'Sub-county',
           value: effectiveSub,
           items: subCounties,
+          enabled: effectiveCounty.isNotEmpty,
           onChanged: (value) {
             onSubCountyChanged(value);
             final w = units.wardsFor(effectiveCounty, value);
-            if (w.isNotEmpty) onWardChanged(w.first);
+            if (w.isNotEmpty) {
+              onWardChanged(w.first);
+            } else {
+              onWardChanged('');
+            }
           },
         ),
         const SizedBox(height: 12),
@@ -148,6 +162,7 @@ class _Fields extends StatelessWidget {
           label: 'Ward',
           value: effectiveWard,
           items: wards,
+          enabled: effectiveSub.isNotEmpty,
           onChanged: onWardChanged,
         ),
         const SizedBox(height: 4),

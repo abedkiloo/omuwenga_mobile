@@ -115,39 +115,48 @@ void main() {
   testWidgets('cart sheet edits quantity, removes line, and starts payment', (
     tester,
   ) async {
+    late WidgetRef widgetRef;
     await tester.pumpWidget(
       ProviderScope(
         overrides: _overrides(_catalogClient()),
-        child: const MaterialApp(home: PosPage()),
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) {
+              widgetRef = ref;
+              return const PosPage();
+            },
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('pos_product_12')));
     await tester.pumpAndSettle();
+    final entryId = widgetRef.read(cartControllerProvider).lines.single.entryId;
 
     await tester.tap(find.byKey(const Key('pos_cart_icon')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('pos_cart_sheet_list')), findsOneWidget);
-    expect(find.byKey(const Key('pos_cart_sheet_line_12')), findsOneWidget);
-    expect(find.byKey(const Key('pos_cart_sheet_qty_12')), findsOneWidget);
+    expect(find.byKey(Key('pos_cart_sheet_line_$entryId')), findsOneWidget);
+    expect(find.byKey(Key('pos_cart_sheet_qty_$entryId')), findsOneWidget);
     expect(find.text('1'), findsWidgets);
 
-    await tester.tap(find.byKey(const Key('pos_cart_sheet_inc_12')));
+    await tester.tap(find.byKey(Key('pos_cart_sheet_inc_$entryId')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('pos_cart_sheet_qty_12')), findsOneWidget);
+    expect(find.byKey(Key('pos_cart_sheet_qty_$entryId')), findsOneWidget);
     expect(
-      (tester.widget<Text>(find.byKey(const Key('pos_cart_sheet_qty_12')))).data,
+      (tester.widget<Text>(find.byKey(Key('pos_cart_sheet_qty_$entryId')))).data,
       '2',
     );
     expect(find.byKey(const Key('pos_cart_sheet_total')), findsOneWidget);
     expect(find.text('KES 300.00'), findsWidgets);
 
-    await tester.tap(find.byKey(const Key('pos_cart_sheet_dec_12')));
+    await tester.tap(find.byKey(Key('pos_cart_sheet_dec_$entryId')));
     await tester.pumpAndSettle();
     expect(
-      (tester.widget<Text>(find.byKey(const Key('pos_cart_sheet_qty_12')))).data,
+      (tester.widget<Text>(find.byKey(Key('pos_cart_sheet_qty_$entryId')))).data,
       '1',
     );
 
@@ -184,9 +193,10 @@ void main() {
         );
     await tester.pumpAndSettle();
 
+    final entryId = widgetRef.read(cartControllerProvider).lines.single.entryId;
     await tester.tap(find.byKey(const Key('pos_cart_icon')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('pos_cart_sheet_remove_12')));
+    await tester.tap(find.byKey(Key('pos_cart_sheet_remove_$entryId')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('pos_cart_sheet_empty')), findsOneWidget);
@@ -254,10 +264,11 @@ void main() {
         );
     await tester.pumpAndSettle();
 
+    final entryId = widgetRef.read(cartControllerProvider).lines.single.entryId;
     await tester.tap(find.byKey(const Key('pos_cart_icon')));
     await tester.pumpAndSettle();
 
-    final priceField = find.byKey(const Key('pos_cart_sheet_price_12'));
+    final priceField = find.byKey(Key('pos_cart_sheet_price_$entryId'));
     expect(priceField, findsOneWidget);
 
     await tester.enterText(priceField, '200');
@@ -324,8 +335,10 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('pos_cart_sheet_line_1')), findsOneWidget);
-    expect(find.byKey(const Key('pos_cart_sheet_line_2')), findsOneWidget);
+    final ids = cart.state.lines.map((l) => l.entryId).toList();
+    expect(ids, hasLength(2));
+    expect(find.byKey(Key('pos_cart_sheet_line_${ids[0]}')), findsOneWidget);
+    expect(find.byKey(Key('pos_cart_sheet_line_${ids[1]}')), findsOneWidget);
     await tester.tap(find.byKey(const Key('pos_cart_sheet_clear')));
     await tester.pumpAndSettle();
     expect(cart.state.isEmpty, isTrue);

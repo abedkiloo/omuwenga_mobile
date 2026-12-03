@@ -4,7 +4,7 @@ import 'package:completebyte_pos_mobile/features/pos/domain/pos_commit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const line = CartLine(
+  final line = CartLine(
     productId: 1,
     name: 'Cement',
     unitPrice: 100,
@@ -13,7 +13,7 @@ void main() {
 
   test('full payment shows collected now and walk-in fallback', () {
     final rows = posCloseSaleRows(
-      cart: const PosCart(lines: [line]),
+      cart: PosCart(lines: [line]),
       kind: CheckoutKind.full,
       paid: 200,
     );
@@ -23,7 +23,7 @@ void main() {
     expect(rows.any((r) => r.label == 'On account'), isFalse);
 
     final blankName = posCloseSaleRows(
-      cart: const PosCart(lines: [line], customerName: '  '),
+      cart: PosCart(lines: [line], customerName: '  '),
       kind: CheckoutKind.full,
       paid: 200,
     );
@@ -32,7 +32,7 @@ void main() {
 
   test('partial and pay-later include the account balance', () {
     final named = PosCart(
-      lines: const [line, line],
+      lines: [line, line],
       customerName: ' Ada ',
     );
     final partial = posCloseSaleRows(
@@ -42,7 +42,7 @@ void main() {
     );
     expect(partial.where((r) => r.label == 'Customer').single.value, ' Ada ');
     expect(partial.where((r) => r.label == 'Items').single.value, '2 lines');
-    expect(partial.any((r) => r.label == 'On account'), isTrue);
+    expect(partial.any((r) => r.label == 'Debt'), isTrue);
 
     final later = posCloseSaleRows(
       cart: named,
@@ -50,6 +50,6 @@ void main() {
       paid: 0,
     );
     expect(later.any((r) => r.label == 'Collected now'), isFalse);
-    expect(later.any((r) => r.label == 'On account'), isTrue);
+    expect(later.any((r) => r.label == 'Debt'), isTrue);
   });
 }

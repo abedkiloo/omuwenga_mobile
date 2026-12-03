@@ -21,7 +21,7 @@ void main() {
       expect(cart.subtotal, 300);
       expect(cart.total, 300);
 
-      cart = cart.updateQuantity('1', 3);
+      cart = cart.updateQuantity(cart.lines.single.entryId, 3);
       expect(cart.total, 450);
 
       cart = cart.copyWith(taxAmount: 10, discountAmount: 5);

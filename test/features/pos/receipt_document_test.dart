@@ -51,7 +51,7 @@ SaleReceipt _receipt({
     servedByName: servedByName,
     items:
         items ??
-        const [
+        [
           CartLine(
             productId: 1,
             name: 'Test Item',
@@ -355,7 +355,7 @@ void main() {
         home: ReceiptPage(
           receipt: _receipt(
             saleNumber: 'VERY-LONG-SALE-NUMBER-123456789',
-            items: const [
+            items: [
               CartLine(
                 productId: 1,
                 name: 'Extra long cement bag name for overflow',
@@ -667,7 +667,7 @@ void main() {
   test('plain item lines have no variant parens', () {
     final text = buildThermalReceiptText(
       _receipt(
-        items: const [
+        items: [
           CartLine(
             productId: 1,
             name: 'Plain soap',
@@ -729,7 +729,7 @@ void main() {
         amountPaid: 200,
         total: 116,
         change: 84,
-        items: const [
+        items: [
           CartLine(productId: 3, name: 'Plain', unitPrice: 116, quantity: 1),
         ],
       ),

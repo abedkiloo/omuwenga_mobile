@@ -66,20 +66,25 @@ class CartController extends StateNotifier<PosCart> {
     state = state.addProduct(product, variant: variant, qty: qty);
   }
 
-  void setQuantity(String lineKey, double quantity) {
-    state = state.updateQuantity(lineKey, quantity);
+  /// Sets qty for one cart row ([CartLine.entryId]).
+  void setQuantity(String entryId, double quantity) {
+    state = state.updateQuantity(entryId, quantity);
   }
 
-  /// Returns an error message when the price is below selling price; null on success.
-  String? setUnitPrice(String lineKey, double unitPrice) {
-    final error = state.tryUpdateUnitPrice(lineKey, unitPrice);
+  /// Sets unit price for one cart row ([CartLine.entryId]).
+  ///
+  /// Returns an error when below that line's selling price; null on success.
+  /// Other rows (even the same SKU) are left unchanged.
+  String? setUnitPrice(String entryId, double unitPrice) {
+    final error = state.tryUpdateUnitPrice(entryId, unitPrice);
     if (error != null) return error;
-    state = state.updateUnitPrice(lineKey, unitPrice);
+    state = state.updateUnitPrice(entryId, unitPrice);
     return null;
   }
 
-  void removeProduct(String lineKey) {
-    state = state.removeLine(lineKey);
+  /// Removes one cart row by [CartLine.entryId].
+  void removeProduct(String entryId) {
+    state = state.removeLine(entryId);
   }
 
   void attachCustomer({required int id, required String name}) {

@@ -1174,7 +1174,7 @@ class _ProductLineCardState extends State<_ProductLineCard> {
   }
 
   void _commitPrice() {
-    widget.onSetPrice(widget.line.lineKey, _priceController.text);
+    widget.onSetPrice(widget.line.entryId, _priceController.text);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _priceController.text = _formatPrice(widget.line.unitPrice);
@@ -1187,7 +1187,7 @@ class _ProductLineCardState extends State<_ProductLineCard> {
     final line = widget.line;
     final markedUp = line.unitPrice > line.catalogPrice + 0.009;
     return CbSurfaceCard(
-      key: Key('visit_line_${line.lineKey}'),
+      key: Key('visit_line_${line.entryId}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1260,7 +1260,7 @@ class _ProductLineCardState extends State<_ProductLineCard> {
                 width: 88,
                 height: 36,
                 child: TextField(
-                  key: Key('visit_line_price_${line.lineKey}'),
+                  key: Key('visit_line_price_${line.entryId}'),
                   controller: _priceController,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -1297,10 +1297,10 @@ class _ProductLineCardState extends State<_ProductLineCard> {
                 quantity: line.quantity,
                 min: 0,
                 max: line.stockQuantity,
-                onChanged: (qty) => widget.onSetQuantity(line.lineKey, qty),
+                onChanged: (qty) => widget.onSetQuantity(line.entryId, qty),
               ),
               IconButton(
-                onPressed: () => widget.onRemove(line.lineKey),
+                onPressed: () => widget.onRemove(line.entryId),
                 icon: const Icon(
                   Icons.delete_outline,
                   color: AppColors.destructive,

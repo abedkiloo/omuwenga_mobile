@@ -91,11 +91,13 @@ void main() {
         ),
       );
       expect(c.state.lines.length, 2);
-      c.setQuantity('2', 0);
+      final bareProductEntry = c.state.lines.firstWhere((l) => l.variantId == null).entryId;
+      final variantEntry = c.state.lines.firstWhere((l) => l.variantId == 9).entryId;
+      c.setQuantity(bareProductEntry, 0);
       expect(c.state.lines.length, 1);
-      c.setQuantity('2-9', 4);
+      c.setQuantity(variantEntry, 4);
       expect(c.state.lines.single.quantity, 4);
-      c.removeLine('2-9');
+      c.removeLine(variantEntry);
       expect(c.state.lines, isEmpty);
       c
         ..selectCustomer(

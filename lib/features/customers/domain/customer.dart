@@ -27,6 +27,8 @@ class CustomerSummary {
     this.county,
     this.subCounty,
     this.ward,
+    this.latitude,
+    this.longitude,
     this.locationValid,
     this.locationIssue = '',
     this.walletBalance,
@@ -48,6 +50,10 @@ class CustomerSummary {
   final String? county;
   final String? subCounty;
   final String? ward;
+  /// Snapped map pin latitude (−90..90); null when never pinned.
+  final double? latitude;
+  /// Snapped map pin longitude (−180..180); null when never pinned.
+  final double? longitude;
   /// When false, county/sub-county/ward is blank or not in the Kenya catalog.
   final bool? locationValid;
   final String locationIssue;
@@ -67,6 +73,13 @@ class CustomerSummary {
 
   bool get needsLocationFix => locationValid == false;
 
+  /// True when both latitude and longitude are finite numbers.
+  bool get hasLocationPing =>
+      latitude != null &&
+      longitude != null &&
+      latitude!.isFinite &&
+      longitude!.isFinite;
+
   String get locationLine {
     final parts = [
       ward,
@@ -74,6 +87,21 @@ class CustomerSummary {
       county ?? city,
     ].map((p) => (p ?? '').trim()).where((p) => p.isNotEmpty);
     return parts.toSet().join(' · ');
+  }
+
+  /// `"lat, lng"` with 5 decimals when [hasLocationPing]; otherwise empty.
+  String get locationPingLine {
+    if (!hasLocationPing) return '';
+    return '${latitude!.toStringAsFixed(5)}, ${longitude!.toStringAsFixed(5)}';
+  }
+
+  /// Directory subtitle: admin line and/or GPS coords (empty when both missing).
+  String get locationDisplayLine {
+    final parts = <String>[
+      if (locationLine.isNotEmpty) locationLine,
+      if (hasLocationPing) locationPingLine,
+    ];
+    return parts.join(' · ');
   }
 
   String get locationIssueLabel => switch (locationIssue) {
@@ -102,6 +130,8 @@ class CustomerSummary {
       county: json['county']?.toString(),
       subCounty: json['sub_county']?.toString(),
       ward: json['ward']?.toString(),
+      latitude: _asDouble(json['latitude']),
+      longitude: _asDouble(json['longitude']),
       locationValid: json.containsKey('location_valid')
           ? json['location_valid'] == true
           : null,
