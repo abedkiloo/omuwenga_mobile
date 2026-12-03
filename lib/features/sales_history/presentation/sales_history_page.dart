@@ -6,6 +6,8 @@ import '../../../app/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/ui/client_channel_icon.dart';
 import '../../../design_system/design_system.dart';
+import '../../auth/application/auth_controller.dart';
+import '../../home/application/home_daily_controller.dart';
 import '../application/sales_history_controllers.dart';
 import '../domain/payment_status.dart';
 import '../domain/sale.dart';
@@ -303,11 +305,14 @@ class _SalesHistoryPageState extends ConsumerState<SalesHistoryPage> {
   }
 }
 
-class _HistoryHeader extends StatelessWidget {
+class _HistoryHeader extends ConsumerWidget {
   const _HistoryHeader();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(authControllerProvider).session;
+    final storeWide =
+        session != null && homeShowsAllSales(session);
     return Row(
       children: [
         const Icon(Icons.receipt_long_outlined, color: AppColors.primary),
@@ -323,7 +328,9 @@ class _HistoryHeader extends StatelessWidget {
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               ),
               Text(
-                'Receipts, payments and audit trail',
+                storeWide
+                    ? 'Store-wide receipts, payments and audit trail'
+                    : 'Your sales only — receipts and payments you recorded',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: AppColors.mutedForeground,
                 ),
