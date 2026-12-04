@@ -1,4 +1,4 @@
-/// Parse Daily notes rejection notices and map a returned sale to POS.
+/// Parse Daily notes rejection notices and map returned items to fix routes.
 class ApprovalRejectionNotice {
   const ApprovalRejectionNotice({
     required this.source,
@@ -43,12 +43,37 @@ bool isReturnedSaleNotice(
       title.toLowerCase().contains('approval rejected');
 }
 
+bool isReturnedDebtCollectionNotice(
+  ApprovalRejectionNotice? parsed, {
+  String text = '',
+  String title = '',
+}) {
+  if (parsed == null || parsed.source != 'pending_change') return false;
+  return title.toLowerCase().contains('debt collection');
+}
+
 bool noticeRequiresSaleFix({String content = '', String title = ''}) {
   return isReturnedSaleNotice(
     parseApprovalRejectionNotice(content),
     text: content,
     title: title,
   );
+}
+
+bool noticeRequiresDebtCollectionFix({
+  String content = '',
+  String title = '',
+}) {
+  return isReturnedDebtCollectionNotice(
+    parseApprovalRejectionNotice(content),
+    text: content,
+    title: title,
+  );
+}
+
+bool noticeRequiresEditFix({String content = '', String title = ''}) {
+  return noticeRequiresSaleFix(content: content, title: title) ||
+      noticeRequiresDebtCollectionFix(content: content, title: title);
 }
 
 int? returnedSaleId({String content = '', String title = ''}) {
@@ -63,6 +88,22 @@ String? rejectedSaleFixPath({String content = '', String title = ''}) {
   final saleId = returnedSaleId(content: content, title: title);
   if (saleId != null) return '/pos?sale=$saleId';
   return null;
+}
+
+String? rejectedDebtCollectionFixPath({
+  String content = '',
+  String title = '',
+}) {
+  final parsed = parseApprovalRejectionNotice(content);
+  if (!isReturnedDebtCollectionNotice(parsed, text: content, title: title)) {
+    return null;
+  }
+  return '/debtors?resubmit=${parsed!.id}';
+}
+
+String? rejectionFixPath({String content = '', String title = ''}) {
+  return rejectedSaleFixPath(content: content, title: title) ??
+      rejectedDebtCollectionFixPath(content: content, title: title);
 }
 
 bool isRejectedExpenseNotice(

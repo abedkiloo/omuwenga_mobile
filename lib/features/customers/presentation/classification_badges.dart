@@ -77,7 +77,7 @@ class _TipChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = filled ? AppColors.primary : AppColors.secondary;
+    final bg = filled ? AppColors.primary : AppColors.soft;
     final fg = filled ? AppColors.primaryForeground : AppColors.mutedForeground;
     final border = filled ? AppColors.primary : AppColors.border;
 

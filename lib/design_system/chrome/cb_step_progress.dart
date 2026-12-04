@@ -87,7 +87,7 @@ class _StepCircle extends StatelessWidget {
       height: 28,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: done ? AppColors.primary : AppColors.secondary,
+        color: done ? AppColors.primary : AppColors.soft,
         shape: BoxShape.circle,
       ),
       child: completed

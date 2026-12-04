@@ -24,7 +24,7 @@ class FakeMapPinPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.secondary,
+      color: AppColors.soft,
       child: InkWell(
         key: const Key('fake_map_surface'),
         onTap: () {

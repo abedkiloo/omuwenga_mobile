@@ -29,7 +29,7 @@ Widget notesField({
       hintText: hint,
       alignLabelWithHint: true,
       filled: true,
-      fillColor: AppColors.secondary,
+      fillColor: AppColors.soft,
       contentPadding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
       border: const OutlineInputBorder(
         borderSide: BorderSide(color: AppColors.border, width: 1.5),

@@ -35,7 +35,11 @@ abstract final class AppRoutes {
     return '$path?tab=${Uri.encodeQueryComponent(tab)}';
   }
   static String customerEdit(int id) => '/customers/$id/edit';
-  static String customerSettle(int id) => '/customers/$id/settle';
+  static String customerSettle(int id, {int? resubmit}) {
+    final path = '/customers/$id/settle';
+    if (resubmit == null) return path;
+    return '$path?resubmit=$resubmit';
+  }
   static String saleDetail(int id) => '/sales/$id';
   static String paymentDetail(int id) => '/payments/$id';
   static String dailyCustomerDay(int customerId, {required String date}) =>

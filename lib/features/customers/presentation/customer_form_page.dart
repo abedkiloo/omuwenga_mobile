@@ -743,7 +743,7 @@ class _LocationPingCard extends StatelessWidget {
     }
 
     return Material(
-      color: AppColors.secondary,
+      color: AppColors.soft,
       borderRadius: BorderRadius.circular(AppColors.radiusSm),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),

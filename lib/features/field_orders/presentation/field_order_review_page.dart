@@ -31,7 +31,7 @@ class FieldOrderReviewPage extends ConsumerWidget {
             height: 120,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.secondary,
+              color: AppColors.soft,
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
@@ -52,7 +52,7 @@ class FieldOrderReviewPage extends ConsumerWidget {
                   return const SizedBox(
                     width: 64,
                     child: ColoredBox(
-                      color: AppColors.secondary,
+                      color: AppColors.soft,
                       child: Icon(Icons.image_not_supported_outlined),
                     ),
                   );
@@ -60,7 +60,7 @@ class FieldOrderReviewPage extends ConsumerWidget {
                 return Container(
                   key: Key('fo_photo_$i'),
                   width: 64,
-                  color: AppColors.secondary,
+                  color: AppColors.soft,
                   child: const Icon(Icons.image_outlined),
                 );
               },

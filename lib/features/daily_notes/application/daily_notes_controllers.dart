@@ -413,7 +413,7 @@ class StickyNotesGateController extends StateNotifier<StickyNotesGateState> {
         break;
       }
     }
-    if (note != null && note.requiresSaleFix) {
+    if (note != null && note.requiresEditFix) {
       state = state.copyWith(
         error:
             'Open this sale, resolve the manager comment, then send it back for approval.',

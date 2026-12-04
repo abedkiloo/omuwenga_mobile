@@ -116,7 +116,7 @@ GoRouter createAppRouter({
           !(permissions?.canEditCustomers ?? false)) {
         return AppRoutes.home;
       }
-      if (RegExp(r'^/customers/\d+/settle$').hasMatch(loc)) {
+      if (RegExp(r'^/customers/\d+/settle').hasMatch(loc)) {
         if (!(permissions?.canUpdateDebtManagement ?? false)) {
           return AppRoutes.home;
         }
@@ -294,7 +294,13 @@ GoRouter createAppRouter({
             path: '/customers/:id/settle',
             builder: (context, state) {
               final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
-              return ReceivePaymentPage(customerId: id);
+              final resubmit = int.tryParse(
+                state.uri.queryParameters['resubmit'] ?? '',
+              );
+              return ReceivePaymentPage(
+                customerId: id,
+                resubmitPendingId: resubmit,
+              );
             },
           ),
           GoRoute(
@@ -306,7 +312,11 @@ GoRouter createAppRouter({
           ),
           GoRoute(
             path: AppRoutes.debtors,
-            builder: (context, state) => const DebtManagementPage(),
+            builder: (context, state) => DebtManagementPage(
+              resubmitPendingId: int.tryParse(
+                state.uri.queryParameters['resubmit'] ?? '',
+              ),
+            ),
           ),
           GoRoute(
             path: AppRoutes.more,

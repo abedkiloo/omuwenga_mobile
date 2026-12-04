@@ -91,7 +91,7 @@ class ProofImageTile extends StatelessWidget {
                 errorBuilder: (context, error, stackTrace) => Container(
                   width: 44,
                   height: 44,
-                  color: AppColors.secondary,
+                  color: AppColors.soft,
                   alignment: Alignment.center,
                   child: const Icon(Icons.broken_image_outlined, size: 18),
                 ),

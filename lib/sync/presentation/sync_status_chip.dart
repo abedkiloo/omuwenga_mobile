@@ -16,7 +16,7 @@ class SyncStatusChip extends StatelessWidget {
       case SyncChipTone.offline:
         return AppColors.warning.withValues(alpha: 0.14);
       case SyncChipTone.pending:
-        return AppColors.secondary;
+        return AppColors.soft;
       case SyncChipTone.online:
         return AppColors.success.withValues(alpha: 0.12);
     }

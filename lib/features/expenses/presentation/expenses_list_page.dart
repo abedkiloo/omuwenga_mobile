@@ -681,7 +681,7 @@ class _NotesFact extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Material(
-        color: AppColors.secondary,
+        color: AppColors.soft,
         borderRadius: BorderRadius.circular(AppColors.radiusSm),
         child: InkWell(
           key: const Key('expense_view_notes'),

@@ -46,7 +46,7 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.9;
     final notes = state.openNotes;
     final blocking = state.isBlocking;
-    final returnedSaleOpen = notes.any((n) => n.requiresSaleFix);
+    final returnedEditOpen = notes.any((n) => n.requiresEditFix);
 
     return Positioned.fill(
       child: Material(
@@ -69,8 +69,8 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
                         children: [
                           Text(
                             blocking
-                                ? (returnedSaleOpen
-                                    ? 'Returned sale — open and send back'
+                                ? (returnedEditOpen
+                                    ? 'Returned item — open and send back'
                                     : 'Notes that must be ticked')
                                 : 'Notes for you',
                             style: Theme.of(context).textTheme.titleMedium,
@@ -78,8 +78,8 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
                           const SizedBox(height: 8),
                           Text(
                             blocking
-                                ? (returnedSaleOpen
-                                    ? 'The manager left a comment. Open that sale, update it, then send it back for approval. Ticking this note is not enough.'
+                                ? (returnedEditOpen
+                                    ? 'The manager left a comment. Open the item, update it, then send it back for approval. Ticking this note is not enough.'
                                     : 'Tick each must-tick note before you continue. You cannot use the rest of the system until these are sorted.')
                                 : 'These notes were assigned to you. Read them, tick them if you are done, or continue.',
                           ),
@@ -92,7 +92,7 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         children: [
                           for (final note in notes)
-                            if (note.requiresSaleFix)
+                            if (note.requiresEditFix)
                               ListTile(
                                 key: Key('sticky_gate_open_sale_${note.id}'),
                                 contentPadding: EdgeInsets.zero,
@@ -112,7 +112,7 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
                                 ),
                                 trailing: FilledButton(
                                   onPressed: () {
-                                    final path = rejectedSaleFixPath(
+                                    final path = rejectionFixPath(
                                       content: note.content,
                                       title: note.title,
                                     );
@@ -121,7 +121,11 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
                                         .releaseForFix(note.id);
                                     if (path != null) context.go(path);
                                   },
-                                  child: const Text('Open sale'),
+                                  child: Text(
+                                    note.requiresDebtCollectionFix
+                                        ? 'Fix collection'
+                                        : 'Open sale',
+                                  ),
                                 ),
                               )
                             else

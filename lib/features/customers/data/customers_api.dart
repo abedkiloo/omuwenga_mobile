@@ -274,6 +274,7 @@ class CustomersApi {
     String payerPhone = '',
     String mpesaDestination = '',
     String paymentDate = '',
+    int? resubmitOf,
     List<int>? receiptImageBytes,
     String receiptFileName = 'mpesa_receipt.jpg',
     String receiptContentType = 'image/jpeg',
@@ -294,6 +295,7 @@ class CustomersApi {
           if (mpesaDestination.trim().isNotEmpty)
             'mpesa_destination': mpesaDestination.trim(),
           if (paymentDate.trim().isNotEmpty) 'payment_date': paymentDate.trim(),
+          if (resubmitOf != null) 'resubmit_of': '$resubmitOf',
         },
         fileField: 'receipt_image',
         fileBytes: receiptImageBytes,
@@ -314,6 +316,7 @@ class CustomersApi {
           if (mpesaDestination.trim().isNotEmpty)
             'mpesa_destination': mpesaDestination.trim(),
           if (paymentDate.trim().isNotEmpty) 'payment_date': paymentDate.trim(),
+          if (resubmitOf != null) 'resubmit_of': resubmitOf,
         },
         idempotencyKey: idempotencyKey,
       );

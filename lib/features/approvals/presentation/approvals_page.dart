@@ -454,7 +454,7 @@ class _ApprovalReviewSheetState extends State<_ApprovalReviewSheet> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.secondary,
+                      color: AppColors.soft,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(widget.reason!),

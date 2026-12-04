@@ -9,7 +9,9 @@ import '../../../design_system/chrome/notes_field.dart';
 import '../../../core/media/image_upload_guard.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../design_system/design_system.dart';
+import '../../approvals/application/approvals_controller.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../../core/result/result.dart';
 import '../../payments/domain/mpesa_capture.dart';
 import '../../payments/presentation/mpesa_capture.dart';
 import '../../payments/presentation/stk_wait_page.dart';
@@ -26,9 +28,14 @@ String _todayLocalDate() {
 }
 
 class ReceivePaymentPage extends ConsumerStatefulWidget {
-  const ReceivePaymentPage({super.key, required this.customerId});
+  const ReceivePaymentPage({
+    super.key,
+    required this.customerId,
+    this.resubmitPendingId,
+  });
 
   final int customerId;
+  final int? resubmitPendingId;
 
   @override
   ConsumerState<ReceivePaymentPage> createState() => _ReceivePaymentPageState();
@@ -50,6 +57,11 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
   String _receiptContentType = 'image/jpeg';
   bool _initialized = false;
   bool _attempted = false;
+  bool _loadingResubmit = false;
+  String _rejectionReason = '';
+  bool _hasPriorReceipt = false;
+
+  bool get _isCorrection => widget.resubmitPendingId != null;
 
   @override
   void initState() {
@@ -60,6 +72,45 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
     _payerName = TextEditingController();
     _payerPhone = TextEditingController();
     _notes = TextEditingController();
+    if (_isCorrection) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadResubmit());
+    }
+  }
+
+  Future<void> _loadResubmit() async {
+    final id = widget.resubmitPendingId;
+    if (id == null) return;
+    setState(() => _loadingResubmit = true);
+    final api = ref.read(approvalsApiProvider);
+    final result = await api.getPendingChange(id);
+    if (!mounted) return;
+    setState(() => _loadingResubmit = false);
+    if (result.isFailure) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not load returned collection.')),
+      );
+      return;
+    }
+    final row = result.getOrThrow();
+    _initialized = true;
+    _amount.text = row.amount > 0 ? row.amount.toStringAsFixed(2) : '';
+    _reference.text = row.reference;
+    _notes.text = row.notes;
+    _payerName.text = row.payerName;
+    _payerPhone.text = row.payerPhone;
+    if (row.payerPhone.trim().isNotEmpty) {
+      _phone.text = row.payerPhone;
+    }
+    _mpesaDestination = row.mpesaDestination;
+    if (row.paymentDate.isNotEmpty) {
+      _paymentDate = row.paymentDate;
+    }
+    final method = (row.paymentMethod ?? 'cash').toLowerCase();
+    _method = method == 'mpesa' ? PosPaymentMethod.mpesa : PosPaymentMethod.cash;
+    setState(() {
+      _rejectionReason = row.rejectionReason;
+      _hasPriorReceipt = row.hasPriorReceipt;
+    });
   }
 
   @override
@@ -185,7 +236,10 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
 
     var reference = _reference.text;
     if (_method == PosPaymentMethod.mpesa) {
-      if (_receiptBytes == null || _receiptBytes!.isEmpty) {
+      final missingReceipt =
+          (_receiptBytes == null || _receiptBytes!.isEmpty) &&
+          !(_isCorrection && _hasPriorReceipt);
+      if (missingReceipt) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Attach a screenshot of the M-Pesa repayment receipt.'),
@@ -214,8 +268,13 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
     final today = _todayLocalDate();
     final confirmed = await showCommitConfirm(
       context: context,
-      title: 'Proceed with this payment?',
-      description: canApprove
+      title: _isCorrection
+          ? 'Send corrected collection?'
+          : 'Proceed with this payment?',
+      description: _isCorrection
+          ? 'Your edits replace the previous entry and go back to the manager '
+                'for approval. The wallet stays unchanged until approved.'
+          : canApprove
           ? 'Do you really want to continue with this transaction? '
                 'This records a debt repayment for the customer.'
           : 'Do you really want to continue with this transaction? '
@@ -255,7 +314,7 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
             value: formatKes(detail.debtAmount),
           ),
       ],
-      confirmLabel: 'Yes, record payment',
+      confirmLabel: _isCorrection ? 'Yes, send back' : 'Yes, record payment',
       cancelLabel: 'Back',
       confirmKey: const Key('settle_commit_confirm'),
       cancelKey: const Key('settle_commit_cancel'),
@@ -291,6 +350,7 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
               ? _mpesaDestination
               : '',
           paymentDate: _paymentDate != today ? _paymentDate : '',
+          resubmitOf: widget.resubmitPendingId,
           receiptImageBytes: _receiptBytes,
           receiptFileName: _receiptName,
           receiptContentType: _receiptContentType,
@@ -310,7 +370,9 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            queued
+            _isCorrection
+                ? 'Sent back for approval.'
+                : queued
                 ? 'Submitted for manager approval — wallet unchanged until it is approved.'
                 : 'Payment recorded.',
           ),
@@ -334,9 +396,11 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
     final askPayer = _askPayer;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Collect payment')),
-      body: detail == null
-          ? (state.loading
+      appBar: AppBar(
+        title: Text(_isCorrection ? 'Fix debt collection' : 'Collect payment'),
+      ),
+      body: detail == null || _loadingResubmit
+          ? (state.loading || _loadingResubmit
                 ? const LoadingState()
                 : ErrorState(
                     message: state.error ?? 'Customer unavailable',
@@ -349,6 +413,33 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
               children: [
+                if (_isCorrection && _rejectionReason.trim().isNotEmpty) ...[
+                  Container(
+                    key: const Key('settle_rejection_banner'),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.destructive.withValues(alpha: 0.08),
+                      border: Border.all(
+                        color: AppColors.destructive.withValues(alpha: 0.35),
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Sent back for correction',
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: AppColors.destructive,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(_rejectionReason),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Text(
                   detail.name,
                   style: Theme.of(context).textTheme.titleMedium,
@@ -571,7 +662,11 @@ class _ReceivePaymentPageState extends ConsumerState<ReceivePaymentPage> {
                 const SizedBox(height: 16),
                 CbPrimaryButton(
                   key: const Key('settle_confirm'),
-                  label: state.settling ? 'Processing…' : 'Record payment',
+                  label: state.settling
+                      ? 'Processing…'
+                      : (_isCorrection
+                            ? 'Send back for approval'
+                            : 'Record payment'),
                   onPressed: state.settling ? null : _confirm,
                 ),
               ],

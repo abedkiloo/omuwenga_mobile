@@ -73,10 +73,15 @@ class DailyNote {
   bool get isGeneral => !isSticky;
   bool get requiresSaleFix =>
       noticeRequiresSaleFix(content: content, title: title);
+  bool get requiresDebtCollectionFix =>
+      noticeRequiresDebtCollectionFix(content: content, title: title);
+  bool get requiresEditFix =>
+      noticeRequiresEditFix(content: content, title: title);
   bool get requiresExpenseResubmit =>
       noticeRequiresExpenseResubmit(content: content, title: title);
   String get kindLabel {
     if (requiresSaleFix) return 'Fix sale';
+    if (requiresDebtCollectionFix) return 'Fix collection';
     if (requiresExpenseResubmit) return 'Resubmit expense';
     return isSticky ? 'Must tick' : 'Note';
   }
@@ -179,6 +184,12 @@ class DailyTaskItem {
 
   bool get requiresSaleFix =>
       noticeRequiresSaleFix(content: description, title: title);
+
+  bool get requiresDebtCollectionFix =>
+      noticeRequiresDebtCollectionFix(content: description, title: title);
+
+  bool get requiresEditFix =>
+      noticeRequiresEditFix(content: description, title: title);
 
   bool get requiresExpenseResubmit =>
       noticeRequiresExpenseResubmit(content: description, title: title);
@@ -310,7 +321,7 @@ bool hasBlockingStickyNotes(Iterable<DailyNote> notes) {
 }
 
 bool canToggleDailyNote(DailyNote note, int? userId, {bool viewAll = false}) {
-  if (note.requiresSaleFix) return false;
+  if (note.requiresEditFix) return false;
   if (viewAll) return true;
   if (userId == null) return false;
   return note.authorId == userId || note.assignedToId == userId;

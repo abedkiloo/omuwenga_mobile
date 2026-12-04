@@ -12,20 +12,40 @@ class PendingDebtCollection {
     required this.id,
     required this.customerName,
     required this.amount,
+    this.customerId,
     this.paymentMethod,
     this.madeByName,
     this.createdAt,
     this.reason,
+    this.rejectionReason = '',
+    this.status = '',
+    this.notes = '',
+    this.reference = '',
+    this.payerName = '',
+    this.payerPhone = '',
+    this.mpesaDestination = '',
+    this.paymentDate = '',
+    this.hasPriorReceipt = false,
     this.details = const ApprovalDetails(),
   });
 
   final int id;
   final String customerName;
+  final int? customerId;
   final double amount;
   final String? paymentMethod;
   final String? madeByName;
   final String? createdAt;
   final String? reason;
+  final String rejectionReason;
+  final String status;
+  final String notes;
+  final String reference;
+  final String payerName;
+  final String payerPhone;
+  final String mpesaDestination;
+  final String paymentDate;
+  final bool hasPriorReceipt;
   final ApprovalDetails details;
 
   factory PendingDebtCollection.fromJson(Map<String, dynamic> json) {
@@ -47,15 +67,36 @@ class PendingDebtCollection {
         'Customer';
     final madeBy =
         json['made_by_username'] ?? json['made_by_name'] ?? json['made_by'];
+    final entityId = int.tryParse('${json['entity_id'] ?? ''}');
+    final occurred = (applyMap['occurred_at'] ?? proposedMap['occurred_at'] ?? '')
+        .toString();
+    final paymentDate = occurred.length >= 10 ? occurred.substring(0, 10) : '';
+    final receiptPath = (applyMap['receipt_image_path'] ?? '').toString().trim();
     return PendingDebtCollection(
       id: int.tryParse('${json['id']}') ?? 0,
       customerName: customer.toString(),
+      customerId: entityId,
       amount: double.tryParse('$amountRaw') ?? 0,
       paymentMethod: method,
       madeByName: madeBy?.toString(),
       createdAt:
           json['made_at']?.toString() ?? json['created_at']?.toString(),
       reason: json['reason']?.toString(),
+      rejectionReason: (json['rejection_reason'] ?? '').toString(),
+      status: (json['status'] ?? '').toString(),
+      notes: (applyMap['notes'] ?? '').toString(),
+      reference: (applyMap['reference'] ?? proposedMap['reference'] ?? '')
+          .toString(),
+      payerName: (applyMap['payer_name'] ?? proposedMap['payer_name'] ?? '')
+          .toString(),
+      payerPhone: (applyMap['payer_phone'] ?? proposedMap['payer_phone'] ?? '')
+          .toString(),
+      mpesaDestination:
+          (applyMap['mpesa_destination'] ?? proposedMap['mpesa_destination'] ?? '')
+              .toString(),
+      paymentDate: paymentDate,
+      hasPriorReceipt:
+          receiptPath.isNotEmpty || proposedMap['has_receipt_image'] == true,
       details: ApprovalDetails.fromJson(json['details']),
     );
   }
@@ -204,6 +245,59 @@ class ApprovalsApi {
     } on Object catch (_, st) {
       return Failure(
         ApprovalsApiException('Could not read pending collections.'),
+        st,
+      );
+    }
+  }
+
+  Future<Result<List<PendingDebtCollection>>> listRejectedCollections() async {
+    final response = await _client.get(
+      'approvals/pending-changes/my-submissions/'
+      '?status=rejected&action_type=debt_collection&page_size=50',
+    );
+    if (response.isFailure) {
+      final f = response as Failure;
+      return Failure(f.error, f.stackTrace);
+    }
+    final res = response.getOrThrow();
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      return Failure(ApprovalsApiException(_safeError(res.body)));
+    }
+    try {
+      return Success([
+        for (final item in _asList(res.body))
+          if (item is Map)
+            PendingDebtCollection.fromJson(Map<String, dynamic>.from(item)),
+      ]);
+    } on Object catch (_, st) {
+      return Failure(
+        ApprovalsApiException('Could not read returned collections.'),
+        st,
+      );
+    }
+  }
+
+  Future<Result<PendingDebtCollection>> getPendingChange(int id) async {
+    final response = await _client.get('approvals/pending-changes/$id/');
+    if (response.isFailure) {
+      final f = response as Failure;
+      return Failure(f.error, f.stackTrace);
+    }
+    final res = response.getOrThrow();
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      return Failure(ApprovalsApiException(_safeError(res.body)));
+    }
+    try {
+      final decoded = jsonDecode(res.body);
+      if (decoded is! Map) {
+        return Failure(ApprovalsApiException('Could not read collection.'));
+      }
+      return Success(
+        PendingDebtCollection.fromJson(Map<String, dynamic>.from(decoded)),
+      );
+    } on Object catch (_, st) {
+      return Failure(
+        ApprovalsApiException('Could not read collection.'),
         st,
       );
     }

@@ -306,7 +306,7 @@ class _DeliveryStopPageState extends ConsumerState<DeliveryStopPage> {
             key: const Key('del_stop_map'),
             height: 160,
             alignment: Alignment.center,
-            color: AppColors.secondary,
+            color: AppColors.soft,
             child: Text(
               current.site.latitude == null
                   ? 'No pin'
@@ -343,7 +343,7 @@ class _DeliveryStopPageState extends ConsumerState<DeliveryStopPage> {
                   Container(
                     width: 72,
                     margin: const EdgeInsets.only(right: 8),
-                    color: AppColors.secondary,
+                    color: AppColors.soft,
                     child: const Icon(Icons.image_outlined),
                   ),
               ],

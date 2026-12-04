@@ -446,7 +446,7 @@ class _CreateFieldLoadPanelState extends ConsumerState<CreateFieldLoadPanel> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: AppColors.secondary.withValues(alpha: 0.35),
+            color: AppColors.soft.withValues(alpha: 0.35),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(

@@ -547,7 +547,7 @@ class _PaidDebtMixBar extends StatelessWidget {
               ),
             if (paidPct <= 0 && debtPct <= 0)
               const Expanded(
-                child: ColoredBox(color: AppColors.secondary),
+                child: ColoredBox(color: AppColors.soft),
               ),
           ],
         ),

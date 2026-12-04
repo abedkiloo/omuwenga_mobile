@@ -18,6 +18,12 @@ void main() {
     expect(theme.useMaterial3, isTrue);
     expect(theme.colorScheme.primary.toARGB32(), isNonZero);
     expect(theme.colorScheme.primary.toARGB32(), 0xFF0D2C54);
+    // Secondary is brand gold — unique from navy primary, not a soft wash.
+    expect(theme.colorScheme.secondary.toARGB32(), 0xFFC8A058);
+    expect(
+      theme.colorScheme.secondary.toARGB32(),
+      isNot(theme.colorScheme.primary.toARGB32()),
+    );
 
     final without = AppTypography.textTheme(fetchRuntimeFonts: false);
     expect(without.bodyLarge, isNotNull);

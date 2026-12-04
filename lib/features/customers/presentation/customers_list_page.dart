@@ -1326,7 +1326,7 @@ class _StandingBadge extends StatelessWidget {
         AppColors.success,
       ),
       CustomerStanding.good => (
-        AppColors.secondary,
+        AppColors.soft,
         AppColors.mutedForeground,
         AppColors.border,
       ),

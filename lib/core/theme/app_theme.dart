@@ -9,7 +9,7 @@ abstract final class AppTheme {
       primary: AppColors.primary,
       onPrimary: AppColors.primaryForeground,
       secondary: AppColors.secondary,
-      onSecondary: AppColors.foreground,
+      onSecondary: AppColors.secondaryForeground,
       error: AppColors.destructive,
       onError: AppColors.primaryForeground,
       surface: AppColors.surface,
@@ -36,7 +36,7 @@ abstract final class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.surface,
-        indicatorColor: AppColors.secondary,
+        indicatorColor: AppColors.soft,
         height: 64,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
@@ -65,8 +65,8 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(44, 44),
-          foregroundColor: AppColors.foreground,
-          side: const BorderSide(color: AppColors.border),
+          foregroundColor: AppColors.primary,
+          side: const BorderSide(color: AppColors.primary, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: borderRadius),
         ),
       ),

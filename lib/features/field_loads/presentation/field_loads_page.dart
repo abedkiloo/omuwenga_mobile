@@ -353,7 +353,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: load.isOpen ? AppColors.success : AppColors.secondary,
+                  color: load.isOpen ? AppColors.success : AppColors.soft,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -472,7 +472,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
             minHeight: 6,
             value: line.taken == 0 ? 0 : (line.available / line.taken).clamp(0, 1),
             color: AppColors.success,
-            backgroundColor: AppColors.secondary,
+            backgroundColor: AppColors.soft,
           ),
         ],
       ),

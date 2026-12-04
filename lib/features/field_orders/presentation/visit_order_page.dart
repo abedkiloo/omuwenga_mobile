@@ -1237,7 +1237,7 @@ class _ProductLineCardState extends State<_ProductLineCard> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.secondary,
+                color: AppColors.soft,
                 borderRadius: BorderRadius.circular(AppColors.radius - 4),
               ),
               child: Text(

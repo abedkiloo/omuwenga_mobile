@@ -385,7 +385,7 @@ class _DispatchOrderDetailPageState
               key: const Key('dispatch_map'),
               height: 120,
               alignment: Alignment.center,
-              color: AppColors.secondary,
+              color: AppColors.soft,
               child: Text(
                 order.latitude == null
                     ? 'No pin'

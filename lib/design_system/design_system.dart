@@ -1,5 +1,6 @@
 export 'branding/brand_logo.dart';
 export 'buttons/cb_primary_button.dart';
+export 'buttons/cb_secondary_button.dart';
 export 'chrome/cb_atmosphere.dart';
 export 'chrome/cb_bounded_sheet.dart';
 export 'chrome/cb_collapsible_chrome.dart';

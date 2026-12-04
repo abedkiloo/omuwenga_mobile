@@ -143,7 +143,7 @@ class _DailyNotesPageState extends ConsumerState<DailyNotesPage> {
                     child: Text('No tasks for this day.'),
                   ),
                 for (final task in state.tasks)
-                  if (task.requiresSaleFix)
+                  if (task.requiresEditFix)
                     ListTile(
                       key: Key('daily_task_${task.id}'),
                       contentPadding: EdgeInsets.zero,
@@ -162,13 +162,17 @@ class _DailyNotesPageState extends ConsumerState<DailyNotesPage> {
                       trailing: FilledButton(
                         key: Key('daily_task_open_sale_${task.id}'),
                         onPressed: () {
-                          final path = rejectedSaleFixPath(
+                          final path = rejectionFixPath(
                             content: task.description,
                             title: task.title,
                           );
                           if (path != null) context.go(path);
                         },
-                        child: const Text('Open sale'),
+                        child: Text(
+                          task.requiresDebtCollectionFix
+                              ? 'Fix collection'
+                              : 'Open sale',
+                        ),
                       ),
                     )
                   else if (task.requiresExpenseResubmit)
@@ -358,7 +362,7 @@ class _NoteBoardColumn extends ConsumerWidget {
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    if (!note.requiresSaleFix)
+                                    if (!note.requiresEditFix)
                                       Checkbox(
                                         key: Key('daily_note_tick_${note.id}'),
                                         value: note.isDone,
@@ -514,12 +518,14 @@ class _NoteDetailSheet extends ConsumerWidget {
                 userId == note.authorId ||
                 userId == note.assignedToId,
           ),
-        if (note.requiresSaleFix)
+        if (note.requiresEditFix)
           CbPrimaryButton(
             key: const Key('daily_note_open_sale'),
-            label: 'Open sale',
+            label: note.requiresDebtCollectionFix
+                ? 'Fix collection'
+                : 'Open sale',
             onPressed: () {
-              final path = rejectedSaleFixPath(
+              final path = rejectionFixPath(
                 content: note.content,
                 title: note.title,
               );

@@ -33,7 +33,7 @@ class CbStatusPill extends StatelessWidget {
       ),
       CbStatusPillVariant.info => (AppColors.accentSoft, AppColors.primary),
       CbStatusPillVariant.neutral => (
-        AppColors.secondary,
+        AppColors.soft,
         AppColors.mutedForeground,
       ),
     };

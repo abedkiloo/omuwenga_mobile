@@ -51,7 +51,7 @@ class ApprovalDetailsPanel extends ConsumerWidget {
               decoration: BoxDecoration(
                 border: Border.all(color: AppColors.border),
                 borderRadius: BorderRadius.circular(8),
-                color: AppColors.secondary,
+                color: AppColors.soft,
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Column(

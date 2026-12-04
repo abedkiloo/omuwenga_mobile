@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Omuwenga design cue — trust navy, calm wash, chunked white cards.
+/// Omuwenga design cue — conspicuous navy + gold CTAs, calm muted wash.
 ///
-/// Psychology: navy signals competence without alarm; soft blue reminders nudge
-/// without cortisol spikes; large rounded cards + clear label/value hierarchy
-/// cut cognitive load for cashiers under time pressure.
+/// [primary] navy and [secondary] gold are unique brand hues so filled buttons
+/// never look like soft chips. Soft blue fills use [soft] / [accentSoft] only.
 abstract final class AppColors {
   /// Soft blue-gray wash behind chrome (cue #F0F4F8).
   static const Color background = Color(0xFFF0F4F8);
@@ -15,17 +14,21 @@ abstract final class AppColors {
   /// White elevated surfaces.
   static const Color surface = Color(0xFFFFFFFF);
 
-  /// Brand / CTA navy (cue #0D2C54).
+  /// Brand / primary CTA navy (cue #0D2C54).
   static const Color primary = Color(0xFF0D2C54);
   static const Color primaryForeground = Color(0xFFFFFFFF);
 
-  /// Soft fill for chips, nav indicators, idle tiles.
-  static const Color secondary = Color(0xFFE8EEF5);
+  /// Brand / secondary CTA gold (cue #C8A058) — distinct from navy.
+  static const Color secondary = Color(0xFFC8A058);
   static const Color secondaryForeground = Color(0xFF0D2C54);
+
+  /// Soft fill for chips, nav indicators, idle tiles (not a CTA color).
+  static const Color soft = Color(0xFFE8EEF5);
+  static const Color softForeground = Color(0xFF0D2C54);
 
   /// Mid steel blue for icons / labels (cue #6B8EAD).
   static const Color accent = Color(0xFF6B8EAD);
-  static const Color accentSoft = Color(0xFFE8EEF5);
+  static const Color accentSoft = soft;
 
   /// Reminder / callout wash.
   static const Color reminder = Color(0xFFDCE6F0);
