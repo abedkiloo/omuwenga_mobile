@@ -365,7 +365,7 @@ void main() {
     });
   });
 
-  test('phone M-Pesa screenshot stays required for Sales Personnel only', () {
+  test('phone M-Pesa screenshot is required for managers and Sales Personnel', () {
     final sales = UserProfileSnapshot.fromJson({
       'role': 'cashier',
       'custom_role': {'name': 'Sales Personnel'},
@@ -378,7 +378,7 @@ void main() {
     expect(isSalesPersonnelProfile(manager), isFalse);
     expect(mobileMpesaScreenshotRequired(null), isTrue);
     expect(mobileMpesaScreenshotRequired(sales), isTrue);
-    expect(mobileMpesaScreenshotRequired(manager), isFalse);
+    expect(mobileMpesaScreenshotRequired(manager), isTrue);
     expect(salesAgentCannotVoidSale(sales), isTrue);
     expect(salesAgentCannotVoidSale(manager), isFalse);
     expect(

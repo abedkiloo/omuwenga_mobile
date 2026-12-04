@@ -39,17 +39,21 @@ class CbSurfaceCard extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppColors.radius),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (actionWaiting) Container(width: 4, color: AppColors.warning),
-              Expanded(
-                child: Padding(padding: padding, child: child),
-              ),
-            ],
-          ),
-        ),
+        // IntrinsicHeight + LayoutBuilder (e.g. CbStatusPill) throws. Only
+        // stretch the amber rail when actionWaiting needs equal-height sides.
+        child: actionWaiting
+            ? IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(width: 4, color: AppColors.warning),
+                    Expanded(
+                      child: Padding(padding: padding, child: child),
+                    ),
+                  ],
+                ),
+              )
+            : Padding(padding: padding, child: child),
       ),
     );
     if (onTap == null) return card;

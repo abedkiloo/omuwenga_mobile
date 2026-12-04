@@ -127,12 +127,13 @@ bool isSalesPersonnelProfile(UserProfileSnapshot profile) {
   return profile.role.trim().toLowerCase() == 'sales';
 }
 
-/// Phone sale may skip the M-Pesa screenshot unless the seller is Sales Personnel.
+/// Phone M-Pesa/till collection always needs a payment screenshot.
 ///
-/// A missing profile stays required so an empty session does not drop the rule.
+/// Managers, cashiers, and Sales Personnel must attach the till or bank
+/// confirmation image when collecting M-Pesa now. [profile] is unused and
+/// kept so call sites stay stable.
 bool mobileMpesaScreenshotRequired(UserProfileSnapshot? profile) {
-  if (profile == null) return true;
-  return isSalesPersonnelProfile(profile);
+  return true;
 }
 
 /// Sales Personnel and Field Sales do not void a sale from the phone.

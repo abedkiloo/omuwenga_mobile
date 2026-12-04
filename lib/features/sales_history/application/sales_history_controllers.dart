@@ -13,18 +13,25 @@ final salesHistoryApiProvider = Provider<SalesHistoryApi>((ref) {
 class SalesHistoryState {
   const SalesHistoryState({
     this.items = const [],
+    this.summaryItems = const [],
     this.loading = false,
     this.filters = const SalesHistoryFilters(),
     this.error,
   });
 
+  /// Rows matching the active filters (including payment method).
   final List<SaleSummary> items;
+
+  /// Same date/status/search window without a payment-method filter — used for
+  /// shift totals and chip counts so M-Pesa/Cash tabs do not zero the other tender.
+  final List<SaleSummary> summaryItems;
   final bool loading;
   final SalesHistoryFilters filters;
   final String? error;
 
   SalesHistoryState copyWith({
     List<SaleSummary>? items,
+    List<SaleSummary>? summaryItems,
     bool? loading,
     SalesHistoryFilters? filters,
     String? error,
@@ -32,6 +39,7 @@ class SalesHistoryState {
   }) {
     return SalesHistoryState(
       items: items ?? this.items,
+      summaryItems: summaryItems ?? this.summaryItems,
       loading: loading ?? this.loading,
       filters: filters ?? this.filters,
       error: clearError ? null : (error ?? this.error),
@@ -48,13 +56,29 @@ class SalesHistoryController extends StateNotifier<SalesHistoryState> {
     final next = filters ?? state.filters;
     state = state.copyWith(loading: true, filters: next, clearError: true);
     final result = await _api.list(next);
-    result.when(
-      success: (items) => state = state.copyWith(items: items, loading: false),
-      failure: (e, _) => state = state.copyWith(
+    if (result.isFailure) {
+      state = state.copyWith(
         loading: false,
-        error: e.toString(),
+        error: (result as Failure).error.toString(),
         items: const [],
-      ),
+        summaryItems: const [],
+      );
+      return;
+    }
+    final items = result.getOrThrow();
+    var summaryItems = items;
+    if (next.paymentMethod.trim().isNotEmpty) {
+      final summaryResult = await _api.list(
+        next.copyWith(paymentMethod: ''),
+      );
+      if (summaryResult.isSuccess) {
+        summaryItems = summaryResult.getOrThrow();
+      }
+    }
+    state = state.copyWith(
+      items: items,
+      summaryItems: summaryItems,
+      loading: false,
     );
   }
 }

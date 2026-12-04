@@ -98,8 +98,10 @@ class _SalesHistoryPageState extends ConsumerState<SalesHistoryPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(salesHistoryProvider);
     final filters = state.filters;
+    final summarySource =
+        state.summaryItems.isNotEmpty ? state.summaryItems : state.items;
 
-    final gross = state.items.fold<double>(0, (sum, sale) => sum + sale.total);
+    final gross = summarySource.fold<double>(0, (sum, sale) => sum + sale.total);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -113,9 +115,9 @@ class _SalesHistoryPageState extends ConsumerState<SalesHistoryPage> {
             onToggle: () =>
                 setState(() => _chromeCollapsed = !_chromeCollapsed),
             collapsedLabel: 'Sales filters & summary',
-            collapsedSummary: state.items.isEmpty
+            collapsedSummary: summarySource.isEmpty
                 ? null
-                : '${state.items.length} sales · ${formatKes(gross)}',
+                : '${summarySource.length} sales · ${formatKes(gross)}',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -134,10 +136,18 @@ class _SalesHistoryPageState extends ConsumerState<SalesHistoryPage> {
                     onTo: () => _pickDate(from: false),
                   ),
                 ),
-                if (state.items.isNotEmpty)
+                if (summarySource.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: _ShiftSummary(items: state.items),
+                    child: _ShiftSummary(
+                      items: summarySource,
+                      selectedMethod: filters.paymentMethod,
+                      onSelectMethod: (method) => ref
+                          .read(salesHistoryProvider.notifier)
+                          .load(
+                            filters: filters.copyWith(paymentMethod: method),
+                          ),
+                    ),
                   ),
               ],
             ),
@@ -223,10 +233,10 @@ class _SalesHistoryPageState extends ConsumerState<SalesHistoryPage> {
                               'sales_method_${method.isEmpty ? 'all' : method}',
                             ),
                             label: method.isEmpty
-                                ? 'All (${state.items.length})'
+                                ? 'All (${summarySource.length})'
                                 : method == 'mpesa'
-                                ? 'M-Pesa'
-                                : 'Cash',
+                                ? 'M-Pesa (${summarySource.where((s) => s.paymentMethod?.toLowerCase() == 'mpesa').length})'
+                                : 'Cash (${summarySource.where((s) => s.paymentMethod?.toLowerCase() == 'cash').length})',
                             selected: filters.paymentMethod == method,
                             compact: true,
                             onTap: () => ref
@@ -507,8 +517,15 @@ class _RangeSelector extends StatelessWidget {
 enum _DatePreset { today, yesterday, week, custom }
 
 class _ShiftSummary extends StatelessWidget {
-  const _ShiftSummary({required this.items});
+  const _ShiftSummary({
+    required this.items,
+    required this.selectedMethod,
+    required this.onSelectMethod,
+  });
+
   final List<SaleSummary> items;
+  final String selectedMethod;
+  final ValueChanged<String> onSelectMethod;
 
   @override
   Widget build(BuildContext context) {
@@ -522,8 +539,14 @@ class _ShiftSummary extends StatelessWidget {
               (sale.amountPaid > sale.total ? sale.total : sale.amountPaid),
         );
 
-    return CbSurfaceCard(
+    return Container(
       padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppColors.radiusSm),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppColors.cardShadow,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -556,11 +579,27 @@ class _ShiftSummary extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _TenderTotal(label: 'M-PESA', value: tender('mpesa')),
+                child: _TenderTotal(
+                  key: const Key('sales_tender_mpesa'),
+                  label: 'M-PESA',
+                  value: tender('mpesa'),
+                  selected: selectedMethod == 'mpesa',
+                  onTap: () => onSelectMethod(
+                    selectedMethod == 'mpesa' ? '' : 'mpesa',
+                  ),
+                ),
               ),
               const SizedBox(width: 6),
               Expanded(
-                child: _TenderTotal(label: 'Cash', value: tender('cash')),
+                child: _TenderTotal(
+                  key: const Key('sales_tender_cash'),
+                  label: 'Cash',
+                  value: tender('cash'),
+                  selected: selectedMethod == 'cash',
+                  onTap: () => onSelectMethod(
+                    selectedMethod == 'cash' ? '' : 'cash',
+                  ),
+                ),
               ),
             ],
           ),
@@ -571,29 +610,50 @@ class _ShiftSummary extends StatelessWidget {
 }
 
 class _TenderTotal extends StatelessWidget {
-  const _TenderTotal({required this.label, required this.value});
+  const _TenderTotal({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.selected,
+    required this.onTap,
+  });
+
   final String label;
   final double value;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: AppColors.background,
+    return Material(
+      color: selected
+          ? AppColors.primary.withValues(alpha: 0.08)
+          : AppColors.background,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
-          Text(
-            formatKes(value),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? AppColors.primary : AppColors.border,
+            ),
           ),
-        ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.labelSmall),
+              Text(
+                formatKes(value),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
