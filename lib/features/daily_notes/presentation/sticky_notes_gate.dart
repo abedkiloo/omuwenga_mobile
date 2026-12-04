@@ -50,20 +50,40 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
 
     return Positioned.fill(
       child: Material(
-        color: Colors.black.withValues(alpha: 0.72),
+        color: const Color(0xB80F1F33),
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: 420, maxHeight: maxHeight),
-              child: Card(
+              child: Container(
                 key: const Key('sticky_notes_gate'),
                 margin: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xFFFCFDFE),
+                      AppColors.surface,
+                      Color(0xFFF3F7FB),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(AppColors.radius),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x590D2C54),
+                      blurRadius: 40,
+                      offset: Offset(0, 18),
+                    ),
+                  ],
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -73,7 +93,11 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
                                     ? 'Returned item — open and send back'
                                     : 'Notes that must be ticked')
                                 : 'Notes for you',
-                            style: Theme.of(context).textTheme.titleMedium,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Text(
@@ -82,6 +106,11 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
                                     ? 'The manager left a comment. Open the item, update it, then send it back for approval. Ticking this note is not enough.'
                                     : 'Tick each must-tick note before you continue. You cannot use the rest of the system until these are sorted.')
                                 : 'These notes were assigned to you. Read them, tick them if you are done, or continue.',
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                              color: AppColors.mutedForeground,
+                              height: 1.45,
+                            ),
                           ),
                         ],
                       ),
@@ -89,70 +118,151 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
                     Flexible(
                       child: ListView(
                         shrinkWrap: true,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                         children: [
                           for (final note in notes)
-                            if (note.requiresEditFix)
-                              ListTile(
-                                key: Key('sticky_gate_open_sale_${note.id}'),
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  note.title.isEmpty
-                                      ? note.kindLabel
-                                      : note.title,
-                                ),
-                                subtitle: Text(
-                                  [
-                                    note.content,
-                                    if (carriedOverLabel(
-                                      note.daysCarriedOver,
-                                    ).isNotEmpty)
-                                      carriedOverLabel(note.daysCarriedOver),
-                                  ].join('\n'),
-                                ),
-                                trailing: FilledButton(
-                                  onPressed: () {
-                                    final path = rejectionFixPath(
-                                      content: note.content,
-                                      title: note.title,
-                                    );
-                                    ref
-                                        .read(stickyNotesGateProvider.notifier)
-                                        .releaseForFix(note.id);
-                                    if (path != null) context.go(path);
-                                  },
-                                  child: Text(
-                                    note.requiresDebtCollectionFix
-                                        ? 'Fix collection'
-                                        : 'Open sale',
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Material(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(14),
+                                clipBehavior: Clip.antiAlias,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: note.isSticky
+                                          ? AppColors.secondary
+                                              .withValues(alpha: 0.45)
+                                          : AppColors.border,
+                                    ),
+                                  ),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      border: Border(
+                                        left: BorderSide(
+                                          width: 3.5,
+                                          color: note.isSticky
+                                              ? AppColors.secondary
+                                              : AppColors.primary
+                                                  .withValues(alpha: 0.35),
+                                        ),
+                                      ),
+                                    ),
+                                    child: note.requiresEditFix
+                                        ? ListTile(
+                                            key: Key(
+                                              'sticky_gate_open_sale_${note.id}',
+                                            ),
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 4,
+                                            ),
+                                            title: Text(
+                                              note.title.isEmpty
+                                                  ? note.kindLabel
+                                                  : note.title,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            subtitle: Text(
+                                              [
+                                                notePreviewText(
+                                                  note.content,
+                                                  maxLen: 90,
+                                                ),
+                                                if (carriedOverLabel(
+                                                  note.daysCarriedOver,
+                                                ).isNotEmpty)
+                                                  carriedOverLabel(
+                                                    note.daysCarriedOver,
+                                                  ),
+                                              ]
+                                                  .where(
+                                                    (s) => s.trim().isNotEmpty,
+                                                  )
+                                                  .join('\n'),
+                                              maxLines: 3,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            trailing: FilledButton(
+                                              onPressed: () {
+                                                final path = rejectionFixPath(
+                                                  content: note.content,
+                                                  title: note.title,
+                                                );
+                                                ref
+                                                    .read(
+                                                      stickyNotesGateProvider
+                                                          .notifier,
+                                                    )
+                                                    .releaseForFix(note.id);
+                                                if (path != null) {
+                                                  context.go(path);
+                                                }
+                                              },
+                                              child: Text(
+                                                note.requiresDebtCollectionFix
+                                                    ? 'Fix collection'
+                                                    : 'Open sale',
+                                              ),
+                                            ),
+                                          )
+                                        : CheckboxListTile(
+                                            key: Key(
+                                              'sticky_gate_tick_${note.id}',
+                                            ),
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 4,
+                                            ),
+                                            value: note.isDone,
+                                            title: Text(
+                                              note.title.isEmpty
+                                                  ? (note.isSticky
+                                                      ? 'Sticky note'
+                                                      : 'Note')
+                                                  : note.title,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            subtitle: Text(
+                                              [
+                                                notePreviewText(
+                                                  note.content,
+                                                  maxLen: 90,
+                                                ),
+                                                if (carriedOverLabel(
+                                                  note.daysCarriedOver,
+                                                ).isNotEmpty)
+                                                  carriedOverLabel(
+                                                    note.daysCarriedOver,
+                                                  ),
+                                              ]
+                                                  .where(
+                                                    (s) => s.trim().isNotEmpty,
+                                                  )
+                                                  .join('\n'),
+                                              maxLines: 3,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            onChanged: state.acting
+                                                ? null
+                                                : (_) => ref
+                                                    .read(
+                                                      stickyNotesGateProvider
+                                                          .notifier,
+                                                    )
+                                                    .tick(note.id),
+                                          ),
                                   ),
                                 ),
-                              )
-                            else
-                              CheckboxListTile(
-                                key: Key('sticky_gate_tick_${note.id}'),
-                                contentPadding: EdgeInsets.zero,
-                                value: note.isDone,
-                                title: Text(
-                                  note.title.isEmpty
-                                      ? (note.isSticky ? 'Sticky note' : 'Note')
-                                      : note.title,
-                                ),
-                                subtitle: Text(
-                                  [
-                                    note.content,
-                                    if (carriedOverLabel(
-                                      note.daysCarriedOver,
-                                    ).isNotEmpty)
-                                      carriedOverLabel(note.daysCarriedOver),
-                                  ].join('\n'),
-                                ),
-                                onChanged: state.acting
-                                    ? null
-                                    : (_) => ref
-                                        .read(stickyNotesGateProvider.notifier)
-                                        .tick(note.id),
                               ),
+                            ),
                           if (state.error != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
@@ -167,7 +277,7 @@ class _StickyNotesGateState extends ConsumerState<StickyNotesGate> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [

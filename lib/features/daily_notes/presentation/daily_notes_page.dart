@@ -9,8 +9,8 @@ import '../../../core/media/image_upload_guard.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../design_system/buttons/cb_primary_button.dart';
 import '../../../design_system/chrome/cb_bounded_sheet.dart';
-import '../../../design_system/chrome/notes_field.dart';
 import '../../../design_system/chrome/cb_surface_card.dart';
+import '../../../design_system/chrome/notes_field.dart';
 import '../../../design_system/states/async_states.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_session.dart';
@@ -112,7 +112,41 @@ class _DailyNotesPageState extends ConsumerState<DailyNotesPage> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
               children: [
-                Text(state.date, style: Theme.of(context).textTheme.titleSmall),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFFFCFDFE),
+                        Color(0xFFF4F8FC),
+                        Color(0xFFEEF3F8),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(AppColors.radiusSm),
+                    border: Border.all(
+                      color: AppColors.border.withValues(alpha: 0.9),
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x1A0D2C54),
+                        blurRadius: 28,
+                        offset: Offset(0, 14),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                Text(
+                  state.date,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.2,
+                  ),
+                ),
                 if (canAssign)
                   Align(
                     alignment: Alignment.centerLeft,
@@ -135,8 +169,15 @@ class _DailyNotesPageState extends ConsumerState<DailyNotesPage> {
                       style: const TextStyle(color: AppColors.destructive),
                     ),
                   ),
-                const SizedBox(height: 12),
-                Text('Tasks', style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 14),
+                Text(
+                  'TASKS',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppColors.mutedForeground,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
+                ),
                 if (state.tasks.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
@@ -238,11 +279,18 @@ class _DailyNotesPageState extends ConsumerState<DailyNotesPage> {
                           .read(dailyNotesProvider.notifier)
                           .toggleTask(task.id),
                     ),
-                const SizedBox(height: 16),
-                Text('Notes', style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 18),
+                Text(
+                  'NOTES',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppColors.mutedForeground,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 SizedBox(
-                  height: 420,
+                  height: 440,
                   child: ListView(
                     key: const Key('daily_notes_board'),
                     scrollDirection: Axis.horizontal,
@@ -256,6 +304,9 @@ class _DailyNotesPageState extends ConsumerState<DailyNotesPage> {
                           viewAll: viewAll,
                           onOpen: _openNote,
                         ),
+                    ],
+                  ),
+                ),
                     ],
                   ),
                 ),
@@ -304,18 +355,33 @@ class _NoteBoardColumn extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       key: Key('daily_notes_column_$columnId'),
-      width: 280,
-      margin: const EdgeInsets.only(right: 10),
-      padding: const EdgeInsets.all(8),
+      width: 288,
+      margin: const EdgeInsets.only(right: 12),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppColors.mutedForeground.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppColors.surface.withValues(alpha: 0.72),
+            AppColors.soft.withValues(alpha: 0.85),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.85)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x140D2C54),
+            blurRadius: 18,
+            offset: Offset(0, 8),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+            padding: const EdgeInsets.fromLTRB(6, 4, 6, 10),
             child: Row(
               children: [
                 Expanded(
@@ -323,13 +389,23 @@ class _NoteBoardColumn extends ConsumerWidget {
                     title,
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
                     ),
                   ),
                 ),
-                Text(
-                  '${notes.length}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.mutedForeground,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text(
+                    '${notes.length}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.mutedForeground,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -337,127 +413,190 @@ class _NoteBoardColumn extends ConsumerWidget {
           ),
           Expanded(
             child: notes.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       'No notes here',
-                      style: TextStyle(color: AppColors.mutedForeground),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.mutedForeground,
+                      ),
                     ),
                   )
                 : ListView.separated(
                     itemCount: notes.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final note = notes[index];
-                      return CbSurfaceCard(
-                        key: Key('daily_note_${note.id}'),
-                        padding: EdgeInsets.zero,
-                        child: InkWell(
-                          key: Key('daily_note_open_${note.id}'),
-                          onTap: () => onOpen(note),
-                          child: Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (!note.requiresEditFix)
-                                      Checkbox(
-                                        key: Key('daily_note_tick_${note.id}'),
-                                        value: note.isDone,
-                                        onChanged:
-                                            canToggleDailyNote(
-                                              note,
-                                              userId,
-                                              viewAll: viewAll,
-                                            )
-                                            ? (_) => ref
-                                                .read(
-                                                  dailyNotesProvider.notifier,
-                                                )
-                                                .toggleNote(note.id)
-                                            : null,
-                                      ),
-                                    Expanded(
-                                      child: Text(
-                                        note.title.isEmpty
-                                            ? note.kindLabel
-                                            : note.title,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          decoration: note.isDone
-                                              ? TextDecoration.lineThrough
-                                              : null,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Text(
-                                  note.content,
-                                  maxLines: 6,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 6),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  children: [
-                                    if (note.needsReview)
-                                      Text(
-                                        'Needs review',
-                                        key: Key('note_review_waiting_${note.id}'),
-                                        style: const TextStyle(
-                                          color: AppColors.mutedForeground,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    if (carriedOverLabel(note.daysCarriedOver)
-                                        .isNotEmpty)
-                                      Chip(
-                                        label: Text(
-                                          carriedOverLabel(
-                                            note.daysCarriedOver,
-                                          ),
-                                        ),
-                                        visualDensity: VisualDensity.compact,
-                                        materialTapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                    if (canToggleDailyNote(
-                                      note,
-                                      userId,
-                                      viewAll: viewAll,
-                                    ))
-                                      for (final column in kNoteBoardColumns)
-                                        if (column.id != columnId)
-                                          ActionChip(
-                                            key: Key(
-                                              'daily_note_move_${note.id}_${column.id}',
-                                            ),
-                                            label: Text(column.title),
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            onPressed: () => ref
-                                                .read(
-                                                  dailyNotesProvider.notifier,
-                                                )
-                                                .moveNote(note.id, column.id),
-                                          ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                      final preview = notePreviewText(note.content, maxLen: 96);
+                      return _NoteBoardCard(
+                        note: note,
+                        preview: preview,
+                        columnId: columnId,
+                        userId: userId,
+                        viewAll: viewAll,
+                        onOpen: onOpen,
                       );
                     },
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _NoteBoardCard extends ConsumerWidget {
+  const _NoteBoardCard({
+    required this.note,
+    required this.preview,
+    required this.columnId,
+    required this.userId,
+    required this.viewAll,
+    required this.onOpen,
+  });
+
+  final DailyNote note;
+  final String preview;
+  final String columnId;
+  final int? userId;
+  final bool viewAll;
+  final ValueChanged<DailyNote> onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sticky = note.isSticky;
+    final canToggle = canToggleDailyNote(note, userId, viewAll: viewAll);
+    return CbSurfaceCard(
+      key: Key('daily_note_${note.id}'),
+      padding: EdgeInsets.zero,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(
+              width: 3.5,
+              color: sticky
+                  ? AppColors.secondary
+                  : AppColors.primary.withValues(alpha: 0.35),
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 12, 12, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!note.requiresEditFix)
+                    Checkbox(
+                      key: Key('daily_note_tick_${note.id}'),
+                      value: note.isDone,
+                      onChanged: canToggle
+                          ? (_) => ref
+                              .read(dailyNotesProvider.notifier)
+                              .toggleNote(note.id)
+                          : null,
+                    ),
+                  Expanded(
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        key: Key('daily_note_open_${note.id}'),
+                        onTap: () => onOpen(note),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2, bottom: 2),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                note.title.isEmpty
+                                    ? note.kindLabel
+                                    : note.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                  height: 1.25,
+                                  decoration: note.isDone
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  color: note.isDone
+                                      ? AppColors.mutedForeground
+                                      : AppColors.foreground,
+                                ),
+                              ),
+                              if (preview.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  preview,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: AppColors.mutedForeground,
+                                        height: 1.45,
+                                      ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    note.kindLabel,
+                    style: const TextStyle(
+                      color: AppColors.mutedForeground,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                    ),
+                  ),
+                  if (note.needsReview)
+                    Text(
+                      'Needs review',
+                      key: Key('note_review_waiting_${note.id}'),
+                      style: const TextStyle(
+                        color: AppColors.mutedForeground,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 11,
+                      ),
+                    ),
+                  if (carriedOverLabel(note.daysCarriedOver).isNotEmpty)
+                    Chip(
+                      label: Text(carriedOverLabel(note.daysCarriedOver)),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  if (canToggle)
+                    for (final column in kNoteBoardColumns)
+                      if (column.id != columnId)
+                        ActionChip(
+                          key: Key(
+                            'daily_note_move_${note.id}_${column.id}',
+                          ),
+                          label: Text(column.title),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => ref
+                              .read(dailyNotesProvider.notifier)
+                              .moveNote(note.id, column.id),
+                        ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

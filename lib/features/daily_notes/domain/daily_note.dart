@@ -312,6 +312,15 @@ String carriedOverLabel(int days) {
   return 'Carried over $days days';
 }
 
+/// One-line preview for note list rows (Apple Notes–style secondary line).
+String notePreviewText(String? content, {int maxLen = 110}) {
+  final raw = (content ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (raw.isEmpty) return '';
+  final limit = maxLen > 24 ? maxLen : 110;
+  if (raw.length <= limit) return raw;
+  return '${raw.substring(0, limit - 1).trimRight()}…';
+}
+
 List<DailyNote> unresolvedStickyNotes(Iterable<DailyNote> notes) {
   return [for (final n in notes) if (n.isSticky && !n.isDone) n];
 }

@@ -182,6 +182,10 @@ void main() {
       expect(carriedOverLabel(0), '');
       expect(carriedOverLabel(1), 'Carried over 1 day');
       expect(carriedOverLabel(4), 'Carried over 4 days');
+      expect(notePreviewText('  Line one\n\nLine two  '), 'Line one Line two');
+      expect(notePreviewText('x' * 130).endsWith('…'), isTrue);
+      expect(notePreviewText(null), '');
+      expect(notePreviewText(''), '');
       expect(
         DailyNote.fromJson({
           ..._noteJson(),
@@ -739,7 +743,15 @@ void main() {
             );
           }
           if (request.url.path.contains('/toggle-done/')) {
-            return http.Response(jsonEncode(_noteJson(id: 6, done: true)), 200);
+            return http.Response(
+              jsonEncode({
+                ..._noteJson(id: 6, sticky: false, done: true),
+                'author': 20,
+                'title': 'Mine',
+                'content': 'Short log',
+              }),
+              200,
+            );
           }
           return http.Response(
             jsonEncode([
@@ -764,11 +776,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('daily_note_open_6')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('daily_note_open_6')));
       await tester.tap(find.byKey(const Key('daily_note_open_6')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('daily_note_complete')), findsOneWidget);
       await tester.tap(find.byKey(const Key('daily_note_complete')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('daily_note_open_6')));
       await tester.tap(find.byKey(const Key('daily_note_open_6')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('daily_note_edit')), findsOneWidget);
@@ -1056,10 +1071,21 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('note_review_waiting_1')), findsOneWidget);
+      // Done notes live in Past — swipe the board into view, then open.
+      await tester.drag(
+        find.byKey(const Key('daily_notes_board')),
+        const Offset(-640, 0),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('daily_note_open_1')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('note_review_comment_1')), findsOneWidget);
       expect(find.textContaining('0711'), findsNothing);
-      await tester.enterText(find.byKey(const Key('note_review_comment_1')), 'Looks correct');
+      await tester.enterText(
+        find.byKey(const Key('note_review_comment_1')),
+        'Looks correct',
+      );
+      await tester.ensureVisible(find.byKey(const Key('note_review_finish_1')));
       await tester.tap(find.byKey(const Key('note_review_finish_1')));
       await tester.pumpAndSettle();
       expect(posted, contains('Looks correct'));
