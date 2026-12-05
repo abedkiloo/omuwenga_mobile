@@ -944,11 +944,11 @@ class _PosPageState extends ConsumerState<PosPage> {
                             onTap: p.hasVariants || !p.isUnavailable
                                 ? () => _selectProduct(p)
                                 : null,
-                            onImageTap:
-                                p.imageUrl != null && p.imageUrl!.isNotEmpty
+                            onImageTap: p.galleryUrls.isNotEmpty
                                 ? () => showProductImageLightbox(
                                     context,
-                                    imageUrl: p.imageUrl!,
+                                    imageUrls: p.galleryUrls,
+                                    imageUrl: p.imageUrl,
                                     title: p.name,
                                     subtitle: [
                                       if (p.sku != null && p.sku!.isNotEmpty)
@@ -1558,11 +1558,20 @@ class _CatalogProductCard extends StatelessWidget {
                           color: Colors.black.withValues(alpha: 0.45),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Icon(
-                          Icons.zoom_in,
-                          size: 12,
-                          color: Colors.white,
-                        ),
+                        child: product.galleryUrls.length > 1
+                            ? Text(
+                                '${product.galleryUrls.length}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.zoom_in,
+                                size: 12,
+                                color: Colors.white,
+                              ),
                       ),
                     ),
                 ],

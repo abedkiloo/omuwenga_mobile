@@ -224,7 +224,7 @@ class FieldLoadLine {
   /// Taken minus sold minus any returned units.
   final int stillOut;
 
-  /// Catalog price as a decimal string. The server prices the sale.
+  /// Catalog selling price as a decimal string. Sales may charge this or higher.
   final String unitPrice;
 
   /// Units still available to sell: taken minus sold.
@@ -285,7 +285,8 @@ Map<String, dynamic> fieldLoadSellBody({
 /// Body for one sale that takes several products already on the load.
 ///
 /// [lines] holds 1–40 maps, each with `product_id`, `quantity` from 1 to
-/// the unsold remainder, and `variant_id` when the load line has one.
+/// the unsold remainder, optional `unit_price` (catalog selling price or
+/// higher), and `variant_id` when the load line has one.
 /// [amountPaid] covers the whole sale. [customerId] is required when the
 /// sale is not fully paid or the method is debt. Does not change shop stock.
 Map<String, dynamic> fieldLoadSellLinesBody({

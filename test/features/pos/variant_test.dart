@@ -59,6 +59,44 @@ void main() {
     });
   });
 
+  group('CatalogProduct gallery', () {
+    test('unit: photos are featured-first for the lightbox', () {
+      final p = CatalogProduct.fromJson({
+        'id': 9,
+        'name': 'Cooker',
+        'selling_price': 400,
+        'image_url': 'https://example.com/legacy.jpg',
+        'photos': [
+          {
+            'slot': 2,
+            'url': 'https://example.com/b.jpg',
+            'is_featured': false,
+          },
+          {
+            'slot': 1,
+            'url': 'https://example.com/a.jpg',
+            'is_featured': true,
+          },
+        ],
+      });
+      expect(p.galleryUrls, [
+        'https://example.com/a.jpg',
+        'https://example.com/b.jpg',
+      ]);
+      expect(p.imageUrl, 'https://example.com/legacy.jpg');
+    });
+
+    test('corrected: image_url alone still opens one view', () {
+      final p = CatalogProduct.fromJson({
+        'id': 10,
+        'name': 'Cup',
+        'price': 50,
+        'image_url': 'https://example.com/cup.jpg',
+      });
+      expect(p.galleryUrls, ['https://example.com/cup.jpg']);
+    });
+  });
+
   group('CatalogProduct has_variants', () {
     test('parses flag', () {
       final p = CatalogProduct.fromJson({

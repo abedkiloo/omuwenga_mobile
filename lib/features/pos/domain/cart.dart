@@ -19,6 +19,7 @@ class CatalogProduct {
     this.subcategoryId,
     this.subcategoryName,
     this.imageUrl,
+    this.imageUrls = const [],
     this.trackStock = true,
     this.isLowStock = false,
     this.hasOutOfStock = false,
@@ -38,6 +39,9 @@ class CatalogProduct {
   final int? subcategoryId;
   final String? subcategoryName;
   final String? imageUrl;
+
+  /// Product views from API ``photos`` (featured first), 0–4 URLs.
+  final List<String> imageUrls;
   final bool trackStock;
   final bool isLowStock;
   final bool hasOutOfStock;
@@ -74,6 +78,39 @@ class CatalogProduct {
         ? apiLow
         : (trackStock && stock != null && stock > 0 && stock <= 5);
 
+    final featured = json['image_url']?.toString();
+    final gallery = <String>[];
+    final seen = <String>{};
+    void addUrl(String? raw) {
+      final value = (raw ?? '').trim();
+      if (value.isEmpty || seen.contains(value)) return;
+      seen.add(value);
+      gallery.add(value);
+    }
+
+    final photos = json['photos'];
+    if (photos is List) {
+      final rows = photos
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      rows.sort((a, b) {
+        final feat = (b['is_featured'] == true ? 1 : 0) -
+            (a['is_featured'] == true ? 1 : 0);
+        if (feat != 0) return feat;
+        final slotA = a['slot'];
+        final slotB = b['slot'];
+        final ai = slotA is num ? slotA.toInt() : int.tryParse('$slotA') ?? 0;
+        final bi = slotB is num ? slotB.toInt() : int.tryParse('$slotB') ?? 0;
+        return ai.compareTo(bi);
+      });
+      for (final row in rows.take(4)) {
+        addUrl(row['url']?.toString());
+      }
+    }
+    // Legacy single image only when no ProductPhoto rows exist.
+    if (gallery.isEmpty) addUrl(featured);
+
     return CatalogProduct(
       id: (json['id'] as num).toInt(),
       name: (json['name'] ?? '').toString(),
@@ -88,13 +125,21 @@ class CatalogProduct {
       categoryName: json['category_name']?.toString(),
       subcategoryId: asInt(json['subcategory']),
       subcategoryName: json['subcategory_name']?.toString(),
-      imageUrl: json['image_url']?.toString(),
+      imageUrl: featured ?? (gallery.isEmpty ? null : gallery.first),
+      imageUrls: gallery,
       trackStock: trackStock,
       isLowStock: lowStock,
       hasOutOfStock: json['has_out_of_stock'] == true ||
           (trackStock && !json.containsKey('has_out_of_stock') && stock != null && stock <= 0),
       newSalePriceUnset: json['new_sale_price_unset'] == true,
     );
+  }
+
+  /// URLs for the product image lightbox (1–4), featured first.
+  List<String> get galleryUrls {
+    if (imageUrls.isNotEmpty) return imageUrls;
+    final single = (imageUrl ?? '').trim();
+    return single.isEmpty ? const [] : [single];
   }
 }
 

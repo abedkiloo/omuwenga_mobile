@@ -8,6 +8,7 @@ import '../../../design_system/buttons/cb_primary_button.dart';
 import '../../../design_system/chrome/cb_surface_card.dart';
 import '../../customers/application/customers_controllers.dart';
 import '../../customers/domain/customer.dart';
+import '../../pos/domain/sale_unit_price.dart';
 import '../application/field_loads_controller.dart';
 import '../domain/field_load.dart';
 import 'create_field_load_panel.dart';
@@ -29,6 +30,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   final _paid = TextEditingController();
   final _returns = <int, TextEditingController>{};
   final _saleQty = <int, TextEditingController>{};
+  final _salePrice = <int, TextEditingController>{};
   CustomerSummary? _customer;
   String _payment = 'cash';
   String _panel = 'stock';
@@ -40,6 +42,9 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   @override
   void dispose() {
     for (final controller in _saleQty.values) {
+      controller.dispose();
+    }
+    for (final controller in _salePrice.values) {
       controller.dispose();
     }
     _paid.dispose();
@@ -614,7 +619,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
             step: 2,
             title: 'What are they taking?',
             hint:
-                'Enter a quantity for each product in this sale. Leave the others at zero.',
+                'Enter a quantity for each product. You may raise the unit price; you cannot go below the selling price. Leave the others at zero.',
           ),
           TextButton(
             key: const Key('field_load_sale_back_customer'),
@@ -625,15 +630,51 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
           const SizedBox(height: 4),
           for (final line in selling) ...[
             Text(line.productName, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text('Available: ${line.available}'),
+            Text(
+              'Available: ${line.available} · sell from ${_unitPrice(line.unitPrice)}',
+            ),
             const SizedBox(height: 4),
             Row(
               children: [
+                Text(
+                  '@',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.mutedForeground,
+                      ),
+                ),
+                const SizedBox(width: 4),
+                SizedBox(
+                  width: 88,
+                  child: TextField(
+                    key: Key('field_load_price_${line.id}'),
+                    controller: _salePriceController(line.id, line.unitPrice),
+                    textAlign: TextAlign.right,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                      labelText: 'Price',
+                    ),
+                    onChanged: (_) {
+                      if (!_paidEdited && !fieldLoadPaymentIsDebt(_payment)) {
+                        setState(() {
+                          _paid.text = _moneyInput(_basketTotal(selling));
+                        });
+                      } else {
+                        setState(() {});
+                      }
+                    },
+                  ),
+                ),
+                const Spacer(),
                 _stepperButton(
                   Icons.remove,
                   () => _setQuantity(selling, line, _quantityFor(line) - 1),
                 ),
-                Expanded(
+                SizedBox(
+                  width: 64,
                   child: TextField(
                     key: Key('field_load_qty_${line.id}'),
                     controller: _saleController(line.id),
@@ -675,6 +716,13 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                   const SnackBar(
                     content: Text('Enter a quantity for at least one product.'),
                   ),
+                );
+                return;
+              }
+              final priceError = _priceErrorFor(selling);
+              if (priceError != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(priceError)),
                 );
                 return;
               }
@@ -751,6 +799,14 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
           onPressed: _busy
               ? null
               : () {
+                  final priceError = _priceErrorFor(selling);
+                  if (priceError != null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(priceError)),
+                    );
+                    setState(() => _salePhase = 'goods');
+                    return;
+                  }
                   final lines = _saleLines(selling);
                   if (lines.isEmpty) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -928,7 +984,8 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   /// Opens one sale for every product still on [load].
   ///
   /// Each quantity starts blank, which means that product is not in the
-  /// sale. A typed quantity is later capped at the units still available,
+  /// sale. Unit prices start at the catalog selling price and may only be
+  /// raised. A typed quantity is later capped at the units still available,
   /// 0–100000. This does not move shop stock.
   ///
   /// Returns immediately after the step is shown.
@@ -942,6 +999,8 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
       _paid.text = '';
       for (final line in load.lines.where((item) => item.available > 0)) {
         _saleController(line.id).text = '';
+        _salePriceController(line.id, line.unitPrice).text =
+            _formatUnitPriceInput(line.unitPrice);
       }
     });
   }
@@ -951,6 +1010,29 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   /// A missing controller starts empty. At most one controller per line.
   TextEditingController _saleController(int id) {
     return _saleQty.putIfAbsent(id, () => TextEditingController());
+  }
+
+  /// Controller for one product's charged unit price. [id] is the load line.
+  ///
+  /// Missing controllers start at [catalogPrice] (selling-price floor).
+  /// At most one controller per line.
+  TextEditingController _salePriceController(int id, String catalogPrice) {
+    return _salePrice.putIfAbsent(
+      id,
+      () => TextEditingController(text: _formatUnitPriceInput(catalogPrice)),
+    );
+  }
+
+  /// Formats a catalog unit price for the editable price field.
+  ///
+  /// [raw] is a money string from the API (0–12 chars). Returns a compact
+  /// decimal string suitable for typing. Empty or invalid input becomes `0`.
+  String _formatUnitPriceInput(String raw) {
+    final amount = _unitAmount(raw);
+    if (amount.truncateToDouble() == amount) {
+      return amount.toStringAsFixed(0);
+    }
+    return amount.toStringAsFixed(2);
   }
 
   /// Opens the return count for [load].
@@ -1004,7 +1086,36 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
     return parsed > 100000 ? 100000 : parsed;
   }
 
-  /// Catalog total of the products whose quantity is at least 1.
+  /// Charged unit price for [line], or the catalog selling price when blank.
+  ///
+  /// Typed values must be finite and non-negative. Invalid input falls back
+  /// to the catalog price so the basket preview stays usable.
+  double _chargedUnitPrice(FieldLoadLine line) {
+    final catalog = _unitAmount(line.unitPrice);
+    final raw = _salePriceController(line.id, line.unitPrice).text.trim();
+    if (raw.isEmpty) return catalog;
+    final typed = double.tryParse(raw);
+    if (typed == null || typed.isNaN || typed < 0) return catalog;
+    return typed;
+  }
+
+  /// First upward-only price violation among products with quantity ≥ 1.
+  ///
+  /// [lines] is at most 40 load lines. Returns null when every charged
+  /// price is at or above the catalog selling price.
+  String? _priceErrorFor(List<FieldLoadLine> lines) {
+    for (final line in lines.take(40)) {
+      if (_quantityFor(line) < 1) continue;
+      final error = saleUnitPriceOverrideError(
+        catalogPrice: _unitAmount(line.unitPrice),
+        requestedPrice: _chargedUnitPrice(line),
+      );
+      if (error != null) return error;
+    }
+    return null;
+  }
+
+  /// Sale total using charged unit prices for products with quantity ≥ 1.
   ///
   /// [lines] is the products still on the load, at most 40. A zero quantity
   /// adds nothing. Does not record the sale.
@@ -1015,15 +1126,15 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
       if (qty < 1) continue;
       final cap = line.available < 0 ? 0 : line.available;
       final used = qty > cap ? cap : qty;
-      total += _unitAmount(line.unitPrice) * used;
+      total += _chargedUnitPrice(line) * used;
     }
     return total;
   }
 
   /// Products with a quantity of at least 1, capped at what is still out.
   ///
-  /// Returns at most 40 maps the sell API accepts. An empty list means the
-  /// sale should not be sent.
+  /// Returns at most 40 maps the sell API accepts, each with ``unit_price``
+  /// at or above catalog. An empty list means the sale should not be sent.
   List<Map<String, dynamic>> _saleLines(List<FieldLoadLine> lines) {
     final body = <Map<String, dynamic>>[];
     for (final line in lines) {
@@ -1035,6 +1146,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
       body.add({
         'product_id': line.productId,
         'quantity': qty,
+        'unit_price': _chargedUnitPrice(line).toStringAsFixed(2),
         if (line.variantId != null) 'variant_id': line.variantId,
       });
     }

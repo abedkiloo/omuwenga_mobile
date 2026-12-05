@@ -153,6 +153,29 @@ void main() {
     );
   });
 
+  test('unit: field-load sell lines may carry unit_price at or above catalog', () {
+    expect(
+      fieldLoadSellLinesBody(
+        lines: const [
+          {'product_id': 2, 'quantity': 1, 'unit_price': '65.00'},
+          {'product_id': 3, 'quantity': 2, 'unit_price': '50.00'},
+        ],
+        amountPaid: '165',
+        customerId: 7,
+      ),
+      {
+        'lines': [
+          {'product_id': 2, 'quantity': 1, 'unit_price': '65.00'},
+          {'product_id': 3, 'quantity': 2, 'unit_price': '50.00'},
+        ],
+        'customer_id': 7,
+        'amount_paid': '165',
+        'payment_method': 'cash',
+        'client_channel': 'mobile',
+      },
+    );
+  });
+
   test('corrected: issue and sell bodies keep variant_id on load lines', () {
     expect(
       fieldLoadIssueBody(
@@ -276,7 +299,7 @@ void main() {
       ),
     );
     expect(find.text('Cups'), findsWidgets);
-    expect(find.text('Available: 25'), findsOneWidget);
+    expect(find.textContaining('Available: 25'), findsOneWidget);
     expect(find.text('Record a field sale'), findsOneWidget);
     expect(find.text('Return to shop'), findsOneWidget);
     await tester.tap(find.text('Return to shop'));
@@ -372,10 +395,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('field_load_sale_goods')), findsOneWidget);
     expect(find.text('What are they taking?'), findsOneWidget);
+    expect(find.byKey(const Key('field_load_price_1')), findsOneWidget);
     expect(find.text('Continue to payment'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('field_load_price_1')), '100');
     await tester.enterText(find.byKey(const Key('field_load_qty_1')), '1');
     await tester.pump();
-    expect(find.text('KES 150'), findsWidgets);
+    expect(find.textContaining('KES 100'), findsWidgets);
+    await tester.enterText(find.byKey(const Key('field_load_price_1')), '40');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('field_load_sale_continue')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('field_load_sale_goods')), findsOneWidget);
+    expect(
+      find.text('Unit price cannot be below the selling price (150).'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byKey(const Key('field_load_price_1')), '150');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('field_load_sale_continue')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('field_load_sale_pay')), findsOneWidget);
@@ -405,6 +441,8 @@ void main() {
     expect(find.byKey(const Key('field_load_sale_goods')), findsOneWidget);
     expect(find.text('Step 2 of 3'), findsOneWidget);
     expect(find.byKey(const Key('field_load_qty_1')), findsOneWidget);
+    expect(find.byKey(const Key('field_load_price_1')), findsOneWidget);
+    expect(find.textContaining('sell from'), findsOneWidget);
   });
 
   testWidgets('corrected: open load with no sales shows empty-state copy', (tester) async {
