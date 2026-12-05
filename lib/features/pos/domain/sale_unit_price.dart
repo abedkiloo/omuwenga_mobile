@@ -1,7 +1,9 @@
 /// Sale-line unit price rules — matches web `saleUnitPrice.js` and
 /// backend `validate_sale_unit_price_override`.
 ///
-/// Charge catalog selling price or higher; never go below.
+/// - Retail = MRP (default charged amount)
+/// - Wholesale = catalog selling price (floor)
+/// - Seller may type any amount ≥ wholesale (below or above retail)
 
 String? saleUnitPriceOverrideError({
   required double catalogPrice,
@@ -11,13 +13,13 @@ String? saleUnitPriceOverrideError({
     return 'Enter a valid unit price.';
   }
   if (catalogPrice.isNaN) {
-    return 'Catalog selling price is missing for this item.';
+    return 'Wholesale (selling) price is missing for this item.';
   }
   if (requestedPrice + 1e-9 < catalogPrice) {
     final floor = catalogPrice.toStringAsFixed(
       catalogPrice.truncateToDouble() == catalogPrice ? 0 : 2,
     );
-    return 'Unit price cannot be below the selling price ($floor).';
+    return 'Unit price cannot be below wholesale ($floor).';
   }
   return null;
 }
@@ -31,4 +33,13 @@ bool isSaleUnitPriceOverrideAllowed({
         requestedPrice: requestedPrice,
       ) ==
       null;
+}
+
+/// Retail (MRP) default charge: prefers [retail], else [wholesale].
+double defaultSaleUnitPrice({
+  required double wholesale,
+  double? retail,
+}) {
+  if (retail != null && !retail.isNaN && retail > 0) return retail;
+  return wholesale;
 }

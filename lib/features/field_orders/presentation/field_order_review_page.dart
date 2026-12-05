@@ -414,7 +414,7 @@ class _FieldOrderLineCardState extends State<_FieldOrderLineCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final line = widget.line;
-    final markedUp = line.unitPrice > line.catalogPrice + 0.009;
+    final customPrice = (line.unitPrice - line.retailPrice).abs() > 0.009;
 
     return Card(
       key: Key('fo_line_${line.entryId}'),
@@ -435,7 +435,13 @@ class _FieldOrderLineCardState extends State<_FieldOrderLineCard> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      if (markedUp)
+                      Text(
+                        'Retail ${_formatPrice(line.retailPrice)} · Wholesale ${_formatPrice(line.catalogPrice)}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.mutedForeground,
+                        ),
+                      ),
+                      if (customPrice)
                         Text(
                           'Custom price',
                           style: theme.textTheme.labelSmall?.copyWith(
@@ -465,7 +471,7 @@ class _FieldOrderLineCardState extends State<_FieldOrderLineCard> {
             Row(
               children: [
                 Text(
-                  '@',
+                  'Charge',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: AppColors.mutedForeground,
                   ),
@@ -493,12 +499,28 @@ class _FieldOrderLineCardState extends State<_FieldOrderLineCard> {
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      hintText: _formatPrice(line.catalogPrice),
+                      hintText: _formatPrice(line.retailPrice),
                     ),
                     onEditingComplete: _commitPrice,
                     onSubmitted: (_) => _commitPrice(),
                     onTapOutside: (_) => _commitPrice(),
                   ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    final text = _formatPrice(line.retailPrice);
+                    _priceController.text = text;
+                    widget.onSetPrice(text);
+                  },
+                  child: const Text('Retail'),
+                ),
+                TextButton(
+                  onPressed: () {
+                    final text = _formatPrice(line.catalogPrice);
+                    _priceController.text = text;
+                    widget.onSetPrice(text);
+                  },
+                  child: const Text('Wholesale'),
                 ),
                 const Spacer(),
                 CbQtyStepper(

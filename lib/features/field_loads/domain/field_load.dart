@@ -203,6 +203,8 @@ class FieldLoadLine {
     required this.missing,
     required this.stillOut,
     this.unitPrice = '0.00',
+    this.wholesalePrice = '0.00',
+    this.retailPrice = '0.00',
     this.available = 0,
   });
 
@@ -224,8 +226,14 @@ class FieldLoadLine {
   /// Taken minus sold minus any returned units.
   final int stillOut;
 
-  /// Catalog selling price as a decimal string. Sales may charge this or higher.
+  /// Default Retail (MRP) charge as a decimal string.
   final String unitPrice;
+
+  /// Wholesale (selling) floor as a decimal string.
+  final String wholesalePrice;
+
+  /// Retail (MRP) preset as a decimal string.
+  final String retailPrice;
 
   /// Units still available to sell: taken minus sold.
   final int available;
@@ -237,6 +245,10 @@ class FieldLoadLine {
       return int.tryParse('$value');
     }
 
+    final unit = (json['unit_price'] ?? '0.00').toString();
+    final retail = (json['retail_price'] ?? unit).toString();
+    final wholesale = (json['wholesale_price'] ?? unit).toString();
+
     return FieldLoadLine(
       id: whole(json['id']),
       productId: whole(json['product_id']),
@@ -247,7 +259,9 @@ class FieldLoadLine {
       returned: optional(json['quantity_returned']),
       missing: optional(json['quantity_missing']),
       stillOut: whole(json['still_out']),
-      unitPrice: (json['unit_price'] ?? '0.00').toString(),
+      unitPrice: unit,
+      wholesalePrice: wholesale,
+      retailPrice: retail,
       available: whole(json['available'] ?? (whole(json['quantity_taken']) - whole(json['quantity_sold']))),
     );
   }

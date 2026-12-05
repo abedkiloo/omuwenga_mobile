@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('saleUnitPriceOverrideError', () {
-    test('allows catalog price or higher', () {
+    test('allows wholesale or higher', () {
       expect(
         saleUnitPriceOverrideError(catalogPrice: 20, requestedPrice: 20),
         isNull,
@@ -19,10 +19,10 @@ void main() {
       );
     });
 
-    test('blocks undercutting selling price', () {
+    test('blocks undercutting wholesale', () {
       expect(
         saleUnitPriceOverrideError(catalogPrice: 20, requestedPrice: 15),
-        contains('below the selling price'),
+        contains('below wholesale'),
       );
       expect(
         isSaleUnitPriceOverrideAllowed(catalogPrice: 20, requestedPrice: 15),
@@ -42,34 +42,46 @@ void main() {
     });
   });
 
+  group('defaultSaleUnitPrice', () {
+    test('prefers retail MRP over wholesale', () {
+      expect(defaultSaleUnitPrice(wholesale: 400, retail: 500), 500);
+      expect(defaultSaleUnitPrice(wholesale: 400, retail: 0), 400);
+      expect(defaultSaleUnitPrice(wholesale: 400), 400);
+    });
+  });
+
   group('PosCart unit price', () {
-    const product = CatalogProduct(id: 1, name: 'Zipper', price: 20);
+    const product = CatalogProduct(id: 1, name: 'Zipper', price: 400, mrp: 500);
 
-    test('stores catalog floor when product is added', () {
+    test('defaults charge to Retail and stamps wholesale floor', () {
       final cart = const PosCart().addProduct(product);
-      expect(cart.lines.single.catalogPrice, 20);
-      expect(cart.lines.single.unitPrice, 20);
+      expect(cart.lines.single.catalogPrice, 400);
+      expect(cart.lines.single.retailPrice, 500);
+      expect(cart.lines.single.unitPrice, 500);
     });
 
-    test('allows raising unit price above selling price', () {
+    test('allows wholesale preset and between retail and wholesale', () {
       var cart = const PosCart().addProduct(product);
-      cart = cart.updateUnitPrice(cart.lines.single.entryId, 55);
-      expect(cart.lines.single.unitPrice, 55);
-      expect(cart.lines.single.catalogPrice, 20);
-      expect(cart.total, 55);
+      cart = cart.updateUnitPrice(cart.lines.single.entryId, 400);
+      expect(cart.lines.single.unitPrice, 400);
+      cart = cart.updateUnitPrice(cart.lines.single.entryId, 450);
+      expect(cart.lines.single.unitPrice, 450);
+      cart = cart.updateUnitPrice(cart.lines.single.entryId, 600);
+      expect(cart.lines.single.unitPrice, 600);
+      expect(cart.lines.single.catalogPrice, 400);
     });
 
-    test('rejects unit price below selling price', () {
+    test('rejects unit price below wholesale', () {
       final cart = const PosCart().addProduct(product);
       expect(
-        cart.tryUpdateUnitPrice(cart.lines.single.entryId, 10),
-        contains('below the selling price'),
+        cart.tryUpdateUnitPrice(cart.lines.single.entryId, 399),
+        contains('below wholesale'),
       );
       expect(
         () => cart.updateUnitPrice(cart.lines.single.entryId, 10),
         throwsA(isA<ArgumentError>()),
       );
-      expect(cart.lines.single.unitPrice, 20);
+      expect(cart.lines.single.unitPrice, 500);
     });
 
     test('corrected: editing one duplicate-SKU row does not change siblings', () {
@@ -80,6 +92,7 @@ void main() {
         sku: 'SKU-C56A0529',
         unitPrice: 50,
         catalogPrice: 50,
+        retailPrice: 50,
         quantity: 50,
       );
       final b = CartLine(
@@ -88,6 +101,7 @@ void main() {
         sku: 'SKU-C56A0529',
         unitPrice: 50,
         catalogPrice: 50,
+        retailPrice: 50,
         quantity: 50,
       );
       expect(a.lineKey, b.lineKey);
@@ -98,7 +112,7 @@ void main() {
       expect(cart.lines[1].unitPrice, 50);
       expect(
         cart.tryUpdateUnitPrice(b.entryId, 40),
-        contains('below the selling price'),
+        contains('below wholesale'),
       );
       expect(cart.lines[1].unitPrice, 50);
     });
@@ -106,7 +120,7 @@ void main() {
     test('security: unknown entryId cannot change prices', () {
       final cart = const PosCart().addProduct(product);
       expect(cart.tryUpdateUnitPrice('missing-row', 99), contains('not found'));
-      expect(cart.lines.single.unitPrice, 20);
+      expect(cart.lines.single.unitPrice, 500);
     });
 
     test('stress: many same-SKU rows keep independent prices above floor', () {
@@ -119,6 +133,7 @@ void main() {
             sku: 'SKU-C56A0529',
             unitPrice: 50,
             catalogPrice: 50,
+            retailPrice: 55,
             quantity: 10,
           ),
       ];
@@ -131,7 +146,7 @@ void main() {
       }
       expect(
         cart.tryUpdateUnitPrice(lines.first.entryId, 49),
-        contains('below the selling price'),
+        contains('below wholesale'),
       );
     });
   });

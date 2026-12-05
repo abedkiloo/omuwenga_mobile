@@ -619,7 +619,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
             step: 2,
             title: 'What are they taking?',
             hint:
-                'Enter a quantity for each product. You may raise the unit price; you cannot go below the selling price. Leave the others at zero.',
+                'Charge starts at Retail (MRP). Choose Retail or Wholesale, or type any amount down to wholesale. Leave others at zero.',
           ),
           TextButton(
             key: const Key('field_load_sale_back_customer'),
@@ -631,13 +631,13 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
           for (final line in selling) ...[
             Text(line.productName, maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(
-              'Available: ${line.available} · sell from ${_unitPrice(line.unitPrice)}',
+              'Available: ${line.available} · Retail ${_unitPrice(line.retailPrice)} · Wholesale ${_unitPrice(line.wholesalePrice)}',
             ),
             const SizedBox(height: 4),
             Row(
               children: [
                 Text(
-                  '@',
+                  'Charge',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: AppColors.mutedForeground,
                       ),
@@ -647,7 +647,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                   width: 88,
                   child: TextField(
                     key: Key('field_load_price_${line.id}'),
-                    controller: _salePriceController(line.id, line.unitPrice),
+                    controller: _salePriceController(line.id, line.retailPrice),
                     textAlign: TextAlign.right,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
@@ -655,7 +655,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                     decoration: const InputDecoration(
                       isDense: true,
                       border: OutlineInputBorder(),
-                      labelText: 'Price',
+                      labelText: 'Charge',
                     ),
                     onChanged: (_) {
                       if (!_paidEdited && !fieldLoadPaymentIsDebt(_payment)) {
@@ -667,6 +667,33 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                       }
                     },
                   ),
+                ),
+                const SizedBox(width: 4),
+                TextButton(
+                  key: Key('field_load_price_retail_${line.id}'),
+                  onPressed: () {
+                    _salePriceController(line.id, line.retailPrice).text =
+                        _formatUnitPriceInput(line.retailPrice);
+                    setState(() {
+                      if (!_paidEdited && !fieldLoadPaymentIsDebt(_payment)) {
+                        _paid.text = _moneyInput(_basketTotal(selling));
+                      }
+                    });
+                  },
+                  child: const Text('Retail'),
+                ),
+                TextButton(
+                  key: Key('field_load_price_wholesale_${line.id}'),
+                  onPressed: () {
+                    _salePriceController(line.id, line.retailPrice).text =
+                        _formatUnitPriceInput(line.wholesalePrice);
+                    setState(() {
+                      if (!_paidEdited && !fieldLoadPaymentIsDebt(_payment)) {
+                        _paid.text = _moneyInput(_basketTotal(selling));
+                      }
+                    });
+                  },
+                  child: const Text('Wholesale'),
                 ),
                 const Spacer(),
                 _stepperButton(
@@ -984,8 +1011,8 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   /// Opens one sale for every product still on [load].
   ///
   /// Each quantity starts blank, which means that product is not in the
-  /// sale. Unit prices start at the catalog selling price and may only be
-  /// raised. A typed quantity is later capped at the units still available,
+  /// sale. Unit prices start at Retail (MRP) and may go down to wholesale
+  /// or higher. A typed quantity is later capped at the units still available,
   /// 0–100000. This does not move shop stock.
   ///
   /// Returns immediately after the step is shown.
@@ -999,8 +1026,8 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
       _paid.text = '';
       for (final line in load.lines.where((item) => item.available > 0)) {
         _saleController(line.id).text = '';
-        _salePriceController(line.id, line.unitPrice).text =
-            _formatUnitPriceInput(line.unitPrice);
+        _salePriceController(line.id, line.retailPrice).text =
+            _formatUnitPriceInput(line.retailPrice);
       }
     });
   }
@@ -1086,28 +1113,28 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
     return parsed > 100000 ? 100000 : parsed;
   }
 
-  /// Charged unit price for [line], or the catalog selling price when blank.
+  /// Charged unit price for [line], or Retail when blank.
   ///
   /// Typed values must be finite and non-negative. Invalid input falls back
-  /// to the catalog price so the basket preview stays usable.
+  /// to retail so the basket preview stays usable.
   double _chargedUnitPrice(FieldLoadLine line) {
-    final catalog = _unitAmount(line.unitPrice);
-    final raw = _salePriceController(line.id, line.unitPrice).text.trim();
-    if (raw.isEmpty) return catalog;
+    final retail = _unitAmount(line.retailPrice);
+    final raw = _salePriceController(line.id, line.retailPrice).text.trim();
+    if (raw.isEmpty) return retail;
     final typed = double.tryParse(raw);
-    if (typed == null || typed.isNaN || typed < 0) return catalog;
+    if (typed == null || typed.isNaN || typed < 0) return retail;
     return typed;
   }
 
-  /// First upward-only price violation among products with quantity ≥ 1.
+  /// First wholesale-floor violation among products with quantity ≥ 1.
   ///
   /// [lines] is at most 40 load lines. Returns null when every charged
-  /// price is at or above the catalog selling price.
+  /// price is at or above wholesale.
   String? _priceErrorFor(List<FieldLoadLine> lines) {
     for (final line in lines.take(40)) {
       if (_quantityFor(line) < 1) continue;
       final error = saleUnitPriceOverrideError(
-        catalogPrice: _unitAmount(line.unitPrice),
+        catalogPrice: _unitAmount(line.wholesalePrice),
         requestedPrice: _chargedUnitPrice(line),
       );
       if (error != null) return error;

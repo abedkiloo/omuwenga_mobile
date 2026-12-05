@@ -9,6 +9,7 @@ class CatalogProduct {
     required this.id,
     required this.name,
     required this.price,
+    this.mrp = 0,
     this.sku,
     this.barcode,
     this.stockQuantity,
@@ -28,7 +29,12 @@ class CatalogProduct {
 
   final int id;
   final String name;
+
+  /// Wholesale (today's selling / catalog) price.
   final double price;
+
+  /// Retail (MRP); 0 when unset.
+  final double mrp;
   final String? sku;
   final String? barcode;
   final double? stockQuantity;
@@ -114,8 +120,8 @@ class CatalogProduct {
     return CatalogProduct(
       id: (json['id'] as num).toInt(),
       name: (json['name'] ?? '').toString(),
-      price:
-          asDouble(json['selling_price'] ?? json['price'] ?? json['mrp']) ?? 0,
+      price: asDouble(json['selling_price'] ?? json['price']) ?? 0,
+      mrp: asDouble(json['mrp']) ?? 0,
       sku: json['sku']?.toString(),
       barcode: json['barcode']?.toString(),
       stockQuantity: stock,
@@ -169,12 +175,14 @@ class CartLine {
     required this.unitPrice,
     required this.quantity,
     double? catalogPrice,
+    double? retailPrice,
     this.sku,
     this.stockQuantity,
     this.variantId,
     this.variantLabel,
   })  : entryId = entryId ?? allocateCartEntryId(),
-        catalogPrice = catalogPrice ?? unitPrice;
+        catalogPrice = catalogPrice ?? unitPrice,
+        retailPrice = retailPrice ?? unitPrice;
 
   /// Unique row id for this cart session (not product id).
   ///
@@ -186,8 +194,11 @@ class CartLine {
   final String? sku;
   final double unitPrice;
 
-  /// Catalog selling price floor for this line (set when the item is added).
+  /// Wholesale (catalog selling) floor for this line.
   final double catalogPrice;
+
+  /// Retail (MRP) preset for this line.
+  final double retailPrice;
   final double quantity;
   final double? stockQuantity;
   final int? variantId;
@@ -205,7 +216,12 @@ class CartLine {
 
   double get lineTotal => unitPrice * quantity;
 
-  CartLine copyWith({double? quantity, double? unitPrice, double? catalogPrice}) {
+  CartLine copyWith({
+    double? quantity,
+    double? unitPrice,
+    double? catalogPrice,
+    double? retailPrice,
+  }) {
     return CartLine(
       entryId: entryId,
       productId: productId,
@@ -213,6 +229,7 @@ class CartLine {
       sku: sku,
       unitPrice: unitPrice ?? this.unitPrice,
       catalogPrice: catalogPrice ?? this.catalogPrice,
+      retailPrice: retailPrice ?? this.retailPrice,
       quantity: quantity ?? this.quantity,
       stockQuantity: stockQuantity,
       variantId: variantId,
@@ -285,7 +302,13 @@ class PosCart {
       updated[existing] = line.copyWith(quantity: line.quantity + qty);
       return copyWith(lines: updated);
     }
-    final price = variant?.effectivePrice ?? product.price;
+    final wholesale = variant?.effectivePrice ?? product.price;
+    final retail = defaultSaleUnitPrice(
+      wholesale: wholesale,
+      retail: variant != null
+          ? (variant.effectiveMrp > 0 ? variant.effectiveMrp : null)
+          : (product.mrp > 0 ? product.mrp : null),
+    );
     return copyWith(
       lines: [
         ...lines,
@@ -293,8 +316,9 @@ class PosCart {
           productId: product.id,
           name: product.name,
           sku: variant?.sku ?? product.sku,
-          unitPrice: price,
-          catalogPrice: price,
+          unitPrice: retail,
+          catalogPrice: wholesale,
+          retailPrice: retail,
           quantity: qty,
           stockQuantity: variant?.stockQuantity ?? product.stockQuantity,
           variantId: variantId,
@@ -320,7 +344,7 @@ class PosCart {
   /// Validates a unit-price change for one cart row.
   ///
   /// Returns an error when [entryId] is missing or [unitPrice] is below the
-  /// line's catalog selling price; otherwise null.
+  /// line's wholesale floor; otherwise null.
   String? tryUpdateUnitPrice(String entryId, double unitPrice) {
     final index = lines.indexWhere((l) => l.entryId == entryId);
     if (index < 0) return 'Item not found in cart.';
@@ -335,7 +359,7 @@ class PosCart {
 
   /// Sets unit price on exactly one row ([entryId]); siblings stay unchanged.
   ///
-  /// Throws [ArgumentError] when below selling price or the row is missing.
+  /// Throws [ArgumentError] when below wholesale or the row is missing.
   PosCart updateUnitPrice(String entryId, double unitPrice) {
     final error = tryUpdateUnitPrice(entryId, unitPrice);
     if (error != null) {

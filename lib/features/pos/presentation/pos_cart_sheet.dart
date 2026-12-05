@@ -277,7 +277,8 @@ class _CartSheetLineState extends State<_CartSheetLine> {
     final theme = Theme.of(context);
     final line = widget.line;
     final stock = line.stockQuantity;
-    final markedUp = line.unitPrice > line.catalogPrice + 0.009;
+    final customPrice =
+        (line.unitPrice - line.retailPrice).abs() > 0.009;
 
     return CbSurfaceCard(
       key: Key('pos_cart_sheet_line_${line.entryId}'),
@@ -315,7 +316,13 @@ class _CartSheetLineState extends State<_CartSheetLine> {
                           color: AppColors.mutedForeground,
                         ),
                       ),
-                    if (markedUp)
+                    Text(
+                      'Retail ${_formatPrice(line.retailPrice)} · Wholesale ${_formatPrice(line.catalogPrice)}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: AppColors.mutedForeground,
+                      ),
+                    ),
+                    if (customPrice)
                       Text(
                         'Custom price',
                         style: theme.textTheme.labelSmall?.copyWith(
@@ -355,7 +362,7 @@ class _CartSheetLineState extends State<_CartSheetLine> {
               ),
               const SizedBox(width: 8),
               Text(
-                '@',
+                'Charge',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: AppColors.mutedForeground,
                 ),
@@ -383,7 +390,7 @@ class _CartSheetLineState extends State<_CartSheetLine> {
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    hintText: _formatPrice(line.catalogPrice),
+                    hintText: _formatPrice(line.retailPrice),
                   ),
                   onEditingComplete: _commitPrice,
                   onSubmitted: (_) => _commitPrice(),
@@ -399,6 +406,29 @@ class _CartSheetLineState extends State<_CartSheetLine> {
                   Icons.delete_outline,
                   color: AppColors.destructive,
                 ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              TextButton(
+                key: Key('pos_cart_sheet_retail_${line.entryId}'),
+                onPressed: () {
+                  final text = _formatPrice(line.retailPrice);
+                  _priceController.text = text;
+                  widget.onPriceChanged(text);
+                },
+                child: const Text('Retail'),
+              ),
+              TextButton(
+                key: Key('pos_cart_sheet_wholesale_${line.entryId}'),
+                onPressed: () {
+                  final text = _formatPrice(line.catalogPrice);
+                  _priceController.text = text;
+                  widget.onPriceChanged(text);
+                },
+                child: const Text('Wholesale'),
               ),
             ],
           ),

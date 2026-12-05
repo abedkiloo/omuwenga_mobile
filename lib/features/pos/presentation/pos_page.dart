@@ -1357,7 +1357,7 @@ class _CartLineCardState extends State<_CartLineCard> {
     final stock = line.stockQuantity;
     // Cart lines do not carry catalog thresholds; use a conservative cue.
     final lowStock = stock != null && stock > 0 && stock <= 5;
-    final markedUp = line.unitPrice > line.catalogPrice + 0.009;
+    final customPrice = (line.unitPrice - line.retailPrice).abs() > 0.009;
 
     return CbSurfaceCard(
       padding: const EdgeInsets.all(10),
@@ -1409,7 +1409,14 @@ class _CartLineCardState extends State<_CartLineCard> {
                             : CbStatusPillVariant.success,
                       ),
                     ],
-                    if (markedUp) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Retail ${_formatPrice(line.retailPrice)} · Wholesale ${_formatPrice(line.catalogPrice)}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: AppColors.mutedForeground,
+                      ),
+                    ),
+                    if (customPrice) ...[
                       const SizedBox(height: 4),
                       Text(
                         'Custom price',
@@ -1452,7 +1459,7 @@ class _CartLineCardState extends State<_CartLineCard> {
               ),
               const SizedBox(width: 8),
               Text(
-                '@',
+                'Charge',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: AppColors.mutedForeground,
                 ),
@@ -1480,12 +1487,35 @@ class _CartLineCardState extends State<_CartLineCard> {
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    hintText: _formatPrice(line.catalogPrice),
+                    hintText: _formatPrice(line.retailPrice),
                   ),
                   onEditingComplete: _commitPrice,
                   onSubmitted: (_) => _commitPrice(),
                   onTapOutside: (_) => _commitPrice(),
                 ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              TextButton(
+                key: Key('pos_line_retail_${line.entryId}'),
+                onPressed: () {
+                  final text = _formatPrice(line.retailPrice);
+                  _priceController.text = text;
+                  widget.onPriceChanged(text);
+                },
+                child: const Text('Retail'),
+              ),
+              TextButton(
+                key: Key('pos_line_wholesale_${line.entryId}'),
+                onPressed: () {
+                  final text = _formatPrice(line.catalogPrice);
+                  _priceController.text = text;
+                  widget.onPriceChanged(text);
+                },
+                child: const Text('Wholesale'),
               ),
             ],
           ),

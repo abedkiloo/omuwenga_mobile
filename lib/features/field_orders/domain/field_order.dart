@@ -1,5 +1,6 @@
 import '../../pos/domain/cart.dart';
 import '../../pos/domain/product_variant.dart';
+import '../../pos/domain/sale_unit_price.dart';
 
 enum FieldOrderStatus {
   draft,
@@ -105,8 +106,19 @@ class FieldOrderCart {
         CartLine(
           productId: product.id,
           name: product.name,
-          unitPrice: variant?.effectivePrice ?? product.price,
+          unitPrice: defaultSaleUnitPrice(
+            wholesale: variant?.effectivePrice ?? product.price,
+            retail: variant != null
+                ? (variant.effectiveMrp > 0 ? variant.effectiveMrp : null)
+                : (product.mrp > 0 ? product.mrp : null),
+          ),
           catalogPrice: variant?.effectivePrice ?? product.price,
+          retailPrice: defaultSaleUnitPrice(
+            wholesale: variant?.effectivePrice ?? product.price,
+            retail: variant != null
+                ? (variant.effectiveMrp > 0 ? variant.effectiveMrp : null)
+                : (product.mrp > 0 ? product.mrp : null),
+          ),
           quantity: qty,
           sku: variant?.sku ?? product.sku,
           stockQuantity: variant?.stockQuantity ?? product.stockQuantity,

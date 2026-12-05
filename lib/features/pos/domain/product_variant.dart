@@ -6,6 +6,7 @@ class ProductVariant {
     required this.id,
     required this.productId,
     required this.effectivePrice,
+    this.effectiveMrp = 0,
     this.sizeId,
     this.sizeName,
     this.colorId,
@@ -17,7 +18,12 @@ class ProductVariant {
 
   final int id;
   final int productId;
+
+  /// Wholesale (catalog selling) price.
   final double effectivePrice;
+
+  /// Retail (MRP); 0 when unset (charge falls back to wholesale).
+  final double effectiveMrp;
   final int? sizeId;
   final String? sizeName;
   final int? colorId;
@@ -61,6 +67,8 @@ class ProductVariant {
             json['effective_price'] ?? json['selling_price'] ?? json['price'],
           ) ??
           0,
+      effectiveMrp:
+          asDouble(json['effective_mrp'] ?? json['mrp']) ?? 0,
       sizeId: asInt(json['size'] ?? json['size_id']),
       sizeName: json['size_name']?.toString(),
       colorId: asInt(json['color'] ?? json['color_id']),

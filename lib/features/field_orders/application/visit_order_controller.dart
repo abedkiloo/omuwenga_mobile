@@ -120,13 +120,20 @@ class VisitOrderController extends StateNotifier<VisitOrderState> {
         quantity: next[existing].quantity + qty,
       );
     } else {
-      final price = variant?.effectivePrice ?? product.price;
+      final wholesale = variant?.effectivePrice ?? product.price;
+      final retail = defaultSaleUnitPrice(
+        wholesale: wholesale,
+        retail: variant != null
+            ? (variant.effectiveMrp > 0 ? variant.effectiveMrp : null)
+            : (product.mrp > 0 ? product.mrp : null),
+      );
       next.add(
         CartLine(
           productId: product.id,
           name: product.name,
-          unitPrice: price,
-          catalogPrice: price,
+          unitPrice: retail,
+          catalogPrice: wholesale,
+          retailPrice: retail,
           quantity: qty,
           sku: variant?.sku ?? product.sku,
           stockQuantity: variant?.stockQuantity ?? product.stockQuantity,
