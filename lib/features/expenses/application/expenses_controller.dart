@@ -86,7 +86,18 @@ class ExpensesController extends StateNotifier<ExpensesState> {
         failure: (e, _) => e.toString(),
       );
     } else {
-      items = listResult.getOrThrow();
+      items = List<Expense>.from(listResult.getOrThrow());
+      // Pending claims first so staff can find what still needs action.
+      items.sort((a, b) {
+        final aPending = a.isClaim &&
+            (a.status == 'pending' || a.status == 'pending_admin');
+        final bPending = b.isClaim &&
+            (b.status == 'pending' || b.status == 'pending_admin');
+        if (aPending != bPending) return aPending ? -1 : 1;
+        final byDate = b.expenseDate.compareTo(a.expenseDate);
+        if (byDate != 0) return byDate;
+        return b.id.compareTo(a.id);
+      });
     }
     if (catsResult.isSuccess) {
       categories = catsResult.getOrThrow();

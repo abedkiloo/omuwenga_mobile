@@ -260,46 +260,50 @@ class _ExpenseDetailSheetState extends ConsumerState<_ExpenseDetailSheet> {
   /// [title] is the dialog heading, at most 80 characters. The reason must
   /// be 1–300 characters. Cancel returns null. Does not save the expense.
   Future<String?> _askReturnReason(String title) async {
-    var reason = '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(title),
-          content: TextField(
-            key: const Key('expense_return_reason'),
-            autofocus: true,
-            maxLength: 300,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'Why are you returning it?',
-              hintText: 'For example, the receipt is missing',
-              border: OutlineInputBorder(),
+    final controller = TextEditingController();
+    try {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            title: Text(title),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: notesField(
+                key: const Key('expense_return_reason'),
+                controller: controller,
+                label: 'Why are you returning it?',
+                hint: 'For example, the receipt is missing',
+                maxLength: 300,
+                minLines: 4,
+                maxLines: 8,
+              ),
             ),
-            onChanged: (value) => reason = value,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              key: const Key('expense_return_confirm'),
-              onPressed: () {
-                final text = reason.trim();
-                if (text.isEmpty || text.length > 300) return;
-                Navigator.pop(context, true);
-              },
-              child: const Text('Return'),
-            ),
-          ],
-        );
-      },
-    );
-    if (ok != true) return null;
-    final text = reason.trim();
-    if (text.isEmpty || text.length > 300) return null;
-    return text;
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                key: const Key('expense_return_confirm'),
+                onPressed: () {
+                  final text = controller.text.trim();
+                  if (text.isEmpty || text.length > 300) return;
+                  Navigator.pop(context, true);
+                },
+                child: const Text('Return'),
+              ),
+            ],
+          );
+        },
+      );
+      if (ok != true) return null;
+      final text = controller.text.trim();
+      if (text.isEmpty || text.length > 300) return null;
+      return text;
+    } finally {
+      controller.dispose();
+    }
   }
 
   @override
@@ -917,15 +921,15 @@ class _ExpenseFormSheetState extends ConsumerState<_ExpenseFormSheet> {
                       style: const TextStyle(color: AppColors.destructive),
                     ),
                   ),
-                TextField(
+                notesField(
                   key: const Key('expense_description'),
                   controller: _description,
-                  textInputAction: TextInputAction.next,
-                  scrollPadding: const EdgeInsets.only(bottom: 120),
-                  decoration: const InputDecoration(
-                    labelText: 'Description',
-                    border: OutlineInputBorder(),
-                  ),
+                  label: 'Description',
+                  hint: 'What was this expense for?',
+                  helperText: 'Write the full details — room to type',
+                  maxLength: 500,
+                  minLines: 5,
+                  maxLines: 10,
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -936,9 +940,14 @@ class _ExpenseFormSheetState extends ConsumerState<_ExpenseFormSheet> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Amount (KES)',
-                    border: OutlineInputBorder(),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.45,
+                    color: AppColors.foreground,
+                  ),
+                  decoration: tallTypingDecoration(
+                    label: 'Amount (KES)',
+                    hint: 'e.g. 2500',
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1131,17 +1140,15 @@ class _ExpenseFormSheetState extends ConsumerState<_ExpenseFormSheet> {
                 ),
                 if (state.makerCheckerEnabled) ...[
                   const SizedBox(height: 12),
-                  TextField(
+                  notesField(
                     key: const Key('expense_proposal_reason'),
                     controller: _reason,
-                    scrollPadding: const EdgeInsets.only(bottom: 140),
-                    decoration: const InputDecoration(
-                      labelText: 'Reason for this entry',
-                      border: OutlineInputBorder(),
-                      helperText:
-                          'Submitted for approval — accounts update after an admin approves.',
-                    ),
-                    maxLines: 2,
+                    label: 'Reason for this entry',
+                    helperText:
+                        'Submitted for approval — accounts update after an admin approves.',
+                    maxLength: 500,
+                    minLines: 4,
+                    maxLines: 8,
                   ),
                 ],
               ],
@@ -1171,8 +1178,8 @@ class _ExpenseFormSheetState extends ConsumerState<_ExpenseFormSheet> {
 /// Sheet where a staff member claims money they spent.
 ///
 /// Amount is typed as text (0.01–99999999.99). Description is 1–500
-/// characters. The day defaults to today on the server. Sending does not
-/// approve the claim.
+/// characters in a tall multi-line box. The day defaults to today on the
+/// server. Sending does not approve the claim.
 class _ClaimSheet extends ConsumerStatefulWidget {
   const _ClaimSheet();
 
@@ -1183,6 +1190,7 @@ class _ClaimSheet extends ConsumerStatefulWidget {
 class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
   final _amount = TextEditingController();
   final _description = TextEditingController();
+  String? _localError;
 
   @override
   void dispose() {
@@ -1191,61 +1199,129 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
     super.dispose();
   }
 
+  String? _validateBeforeSend() {
+    final amount = _amount.text.trim();
+    final description = _description.text.trim();
+    if (amount.isEmpty) {
+      return 'Enter the amount you spent.';
+    }
+    final parsed = double.tryParse(amount.replaceAll(',', ''));
+    if (parsed == null || parsed < 0.01) {
+      return 'Enter a valid amount (at least 0.01).';
+    }
+    if (description.isEmpty) {
+      return 'Say what this was for.';
+    }
+    if (description.length > 500) {
+      return 'Keep the description to 500 characters or less.';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final saving = ref.watch(expensesProvider).saving;
     return Material(
       color: AppColors.surface,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Claim money you spent', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            const Text('It appears in Expenses. A manager approves it.'),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('expense_claim_amount'),
-              controller: _amount,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Amount',
-                border: OutlineInputBorder(),
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Claim money you spent',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'It appears in Expenses. A manager accepts first; an admin '
+                  'approves before it counts.',
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('expense_claim_description'),
-              controller: _description,
-              decoration: const InputDecoration(
-                labelText: 'What was this for?',
-                border: OutlineInputBorder(),
-              ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              children: [
+                if (_localError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      _localError!,
+                      style: const TextStyle(color: AppColors.destructive),
+                    ),
+                  ),
+                TextField(
+                  key: const Key('expense_claim_amount'),
+                  controller: _amount,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  textInputAction: TextInputAction.next,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.45,
+                    color: AppColors.foreground,
+                  ),
+                  decoration: tallTypingDecoration(
+                    label: 'Amount (KES)',
+                    hint: 'e.g. 500',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                notesField(
+                  key: const Key('expense_claim_description'),
+                  controller: _description,
+                  label: 'What was this for?',
+                  hint: 'Trip, snack, fare — write the full story',
+                  helperText: 'Up to 500 characters',
+                  maxLength: 500,
+                  minLines: 6,
+                  maxLines: 12,
+                ),
+              ],
             ),
-            const Spacer(),
-            FilledButton(
-              key: const Key('expense_claim_send'),
-              onPressed: saving
-                  ? null
-                  : () async {
-                      final err = await ref.read(expensesProvider.notifier).claim(
-                            amount: _amount.text,
-                            description: _description.text,
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: FilledButton(
+                key: const Key('expense_claim_send'),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final local = _validateBeforeSend();
+                        if (local != null) {
+                          setState(() => _localError = local);
+                          return;
+                        }
+                        setState(() => _localError = null);
+                        final err =
+                            await ref.read(expensesProvider.notifier).claim(
+                                  amount: _amount.text,
+                                  description: _description.text,
+                                );
+                        if (!context.mounted) return;
+                        if (err != null) {
+                          setState(() => _localError = err);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(err)),
                           );
-                      if (!context.mounted) return;
-                      if (err != null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(err)),
-                        );
-                        return;
-                      }
-                      Navigator.of(context).pop(true);
-                    },
-              child: const Text('Send claim'),
+                          return;
+                        }
+                        Navigator.of(context).pop(true);
+                      },
+                child: const Text('Send claim'),
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

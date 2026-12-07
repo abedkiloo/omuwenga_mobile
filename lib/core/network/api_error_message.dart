@@ -16,6 +16,11 @@ const Map<String, String> kApiFieldLabels = {
   'latitude': 'Location',
   'longitude': 'Location',
   'location_accuracy': 'Location',
+  'amount': 'Amount',
+  'description': 'What this was for',
+  'expense_date': 'Date',
+  'payment_method': 'Payment method',
+  'rejection_reason': 'Reason',
   'non_field_errors': '',
 };
 
