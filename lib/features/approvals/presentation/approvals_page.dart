@@ -9,7 +9,9 @@ import '../../sales_history/domain/sale.dart';
 import '../application/approvals_controller.dart';
 import '../data/approvals_api.dart';
 import '../domain/approval_details.dart';
+import '../domain/decision_row.dart';
 import 'approval_details_panel.dart';
+import 'decision_card.dart';
 import '../../../core/format/money.dart';
 
 ApprovalDetails expenseApprovalDetails(Expense expense) {
@@ -55,12 +57,35 @@ class ApprovalsPage extends ConsumerStatefulWidget {
 }
 
 class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
+  bool _showDecisions = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(approvalsProvider.notifier).load();
     });
+  }
+
+  Future<void> _pickDate({required bool isFrom}) async {
+    final state = ref.read(approvalsProvider);
+    final current = isFrom ? state.decisionsDateFrom : state.decisionsDateTo;
+    final initial = DateTime.tryParse(current) ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked == null || !mounted) return;
+    final iso =
+        '${picked.year.toString().padLeft(4, '0')}-'
+        '${picked.month.toString().padLeft(2, '0')}-'
+        '${picked.day.toString().padLeft(2, '0')}';
+    await ref.read(approvalsProvider.notifier).setDecisionsDateRange(
+          dateFrom: isFrom ? iso : state.decisionsDateFrom,
+          dateTo: isFrom ? state.decisionsDateTo : iso,
+        );
   }
 
   @override
@@ -86,10 +111,16 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
       );
     }
 
-    return ColoredBox(
+    final showDecisions = _showDecisions;
+    final today = isoDay(DateTime.now());
+    final isToday = state.decisionsDateFrom == today &&
+        state.decisionsDateTo == today;
+
+    return Material(
       color: AppColors.background,
       child: RefreshIndicator(
-        onRefresh: () => ctrl.load(),
+        onRefresh: () =>
+            showDecisions ? ctrl.loadDecisions() : ctrl.load(),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
           physics: const AlwaysScrollableScrollPhysics(),
@@ -97,11 +128,43 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
             Text('Approvals', style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-              'Tap a request to review every detail, then approve or return it.',
+              showDecisions
+                  ? 'Approved and returned product, stock, price, and collection requests. Sales decisions are under Sales and expense decisions under Expenses.'
+                  : 'Tap a request to review every detail, then approve or return it.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: AppColors.mutedForeground,
               ),
             ),
+            if (ctrl.canOpen) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      key: const Key('approvals_tab_waiting'),
+                      label: Text('Waiting (${state.totalCount})'),
+                      selected: !showDecisions,
+                      onSelected: (_) {
+                        setState(() => _showDecisions = false);
+                        ctrl.load();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ChoiceChip(
+                      key: const Key('approvals_tab_decisions'),
+                      label: const Text('Decisions'),
+                      selected: showDecisions,
+                      onSelected: (_) {
+                        setState(() => _showDecisions = true);
+                        ctrl.loadDecisions();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
             if (state.error != null) ...[
               const SizedBox(height: 12),
               Text(
@@ -109,7 +172,80 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
                 style: const TextStyle(color: AppColors.destructive),
               ),
             ],
-            if (state.loading && state.totalCount == 0)
+            if (showDecisions) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ActionChip(
+                    key: const Key('decisions_date_from_chip'),
+                    avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+                    label: Text(
+                      state.decisionsDateFrom.isEmpty
+                          ? 'From: Any'
+                          : 'From: ${state.decisionsDateFrom}',
+                    ),
+                    onPressed: () => _pickDate(isFrom: true),
+                  ),
+                  ActionChip(
+                    key: const Key('decisions_date_to_chip'),
+                    avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+                    label: Text(
+                      state.decisionsDateTo.isEmpty
+                          ? 'To: Any'
+                          : 'To: ${state.decisionsDateTo}',
+                    ),
+                    onPressed: () => _pickDate(isFrom: false),
+                  ),
+                  ActionChip(
+                    key: const Key('decisions_date_toggle_chip'),
+                    label: Text(isToday ? 'All dates' : 'Today'),
+                    onPressed: () => ctrl.setDecisionsDateRange(
+                      dateFrom: isToday ? '' : today,
+                      dateTo: isToday ? '' : today,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final entry in const [
+                    MapEntry('all', 'All'),
+                    MapEntry('approved', 'Approved'),
+                    MapEntry('rejected', 'Rejected'),
+                  ])
+                    ChoiceChip(
+                      label: Text(entry.value),
+                      selected: state.decisionsStatus == entry.key,
+                      onSelected: (_) => ctrl.setDecisionsStatus(entry.key),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (state.decisionsLoading && state.decisions.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (state.decisions.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Text(
+                    'No decisions found for this filter.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppColors.mutedForeground,
+                    ),
+                  ),
+                )
+              else
+                for (final row in state.decisions)
+                  DecisionCard(row: DecisionRow.fromPendingChange(row)),
+            ] else if (state.loading && state.totalCount == 0)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 48),
                 child: Center(child: CircularProgressIndicator()),

@@ -158,8 +158,88 @@ class ApprovalsApi {
   }
 
   Future<Result<List<Expense>>> listPendingExpenses() async {
+    final results = await Future.wait([
+      _client.get('expenses/?status=pending&show_all=true&page_size=100'),
+      _client.get('expenses/?status=pending_admin&show_all=true&page_size=100'),
+    ]);
+    final byId = <int, Expense>{};
+    for (final response in results) {
+      if (response.isFailure) {
+        final f = response as Failure;
+        return Failure(f.error, f.stackTrace);
+      }
+      final res = response.getOrThrow();
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        return Failure(ApprovalsApiException(_safeError(res.body)));
+      }
+      try {
+        for (final item in _asList(res.body)) {
+          if (item is Map) {
+            final exp = Expense.fromJson(Map<String, dynamic>.from(item));
+            // Admin final-approves non-claim pending expenses and manager-accepted claims.
+            if (!exp.isClaim || exp.isPendingAdmin) {
+              byId[exp.id] = exp;
+            }
+          }
+        }
+      } on Object catch (_, st) {
+        return Failure(
+          ApprovalsApiException('Could not read pending expenses.'),
+          st,
+        );
+      }
+    }
+    return Success(byId.values.toList());
+  }
+
+  /// Query params for `approvals/pending-changes/my-decisions/`.
+  ///
+  /// Blank values are left out. `status: 'all'` means no status filter.
+  /// `actionTypes` keeps only those action types; `excludeActionTypes` drops them.
+  static Map<String, String> decisionsQuery({
+    String dateFrom = '',
+    String dateTo = '',
+    String status = '',
+    List<String> actionTypes = const [],
+    List<String> excludeActionTypes = const [],
+    int pageSize = 100,
+  }) {
+    final q = <String, String>{'page_size': '$pageSize'};
+    void put(String key, String value) {
+      final v = value.trim();
+      if (v.isNotEmpty) q[key] = v;
+    }
+
+    put('date_from', dateFrom);
+    put('date_to', dateTo);
+    if (status.trim() != 'all') put('status', status);
+    if (actionTypes.isNotEmpty) q['action_type'] = actionTypes.join(',');
+    if (excludeActionTypes.isNotEmpty) {
+      q['exclude_action_type'] = excludeActionTypes.join(',');
+    }
+    return q;
+  }
+
+  /// Decided approval rows, newest first, filtered by date, status, and action.
+  ///
+  /// Checkers see every decision. Salespeople only get decisions where they
+  /// were the requester or the checker (the server enforces this).
+  Future<Result<List<Map<String, dynamic>>>> listDecisions({
+    String dateFrom = '',
+    String dateTo = '',
+    String status = '',
+    List<String> actionTypes = const [],
+    List<String> excludeActionTypes = const [],
+  }) async {
+    final qs = decisionsQuery(
+      dateFrom: dateFrom,
+      dateTo: dateTo,
+      status: status,
+      actionTypes: actionTypes,
+      excludeActionTypes: excludeActionTypes,
+    ).entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&');
     final response = await _client.get(
-      'expenses/?status=pending&show_all=true&page_size=100',
+      'approvals/pending-changes/my-decisions/?$qs',
     );
     if (response.isFailure) {
       final f = response as Failure;
@@ -172,11 +252,11 @@ class ApprovalsApi {
     try {
       return Success([
         for (final item in _asList(res.body))
-          if (item is Map) Expense.fromJson(Map<String, dynamic>.from(item)),
+          if (item is Map) Map<String, dynamic>.from(item),
       ]);
     } on Object catch (_, st) {
       return Failure(
-        ApprovalsApiException('Could not read pending expenses.'),
+        ApprovalsApiException('Could not read decisions.'),
         st,
       );
     }

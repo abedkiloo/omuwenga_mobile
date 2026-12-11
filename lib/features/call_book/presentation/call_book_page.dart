@@ -89,6 +89,10 @@ class _CallBookPageState extends ConsumerState<CallBookPage> {
                 }
               },
             ),
+            if (view.locations.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _PlaceFilter(view: view),
+            ],
             const SizedBox(height: 4),
             Text(
               'Copy the number and call on your phone. Then record what happened.',
@@ -98,15 +102,21 @@ class _CallBookPageState extends ConsumerState<CallBookPage> {
               const SizedBox(height: 12),
               Builder(
                 builder: (context) {
-                  final dayCounts = callDayPlanCounts(summary, view.weekday);
-                  final ticker = callDayPlanTicker(
-                    dayCounts,
-                    includeCallable: true,
-                  );
-                  return Text(
-                    ticker.isEmpty
+                  final String line;
+                  if (view.placeMode) {
+                    line = '${view.total} customers in this place, on any day.';
+                  } else {
+                    final dayCounts = callDayPlanCounts(summary, view.weekday);
+                    final ticker = callDayPlanTicker(
+                      dayCounts,
+                      includeCallable: true,
+                    );
+                    line = ticker.isEmpty
                         ? 'Recorded ${summary.called} of ${summary.callable}. ${view.total} still on this list.'
-                        : ticker,
+                        : ticker;
+                  }
+                  return Text(
+                    line,
                     key: const Key('call_book_summary'),
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w600,
@@ -132,7 +142,7 @@ class _CallBookPageState extends ConsumerState<CallBookPage> {
                 padding: EdgeInsets.only(top: 8),
                 child: Text('The weekend shows who was missed. Recording opens again on Monday.'),
               ),
-            if (summary != null) ...[
+            if (summary != null && !view.placeMode) ...[
               const SizedBox(height: 12),
               Text(
                 _dayHeader(summary, view.weekday),
@@ -173,22 +183,18 @@ class _CallBookPageState extends ConsumerState<CallBookPage> {
               Padding(
                 padding: const EdgeInsets.only(top: 16),
                 child: Text(
-                  view.search.trim().isEmpty
-                      ? 'Everyone on this day already has a result, or the list is empty.'
-                      : 'No customer matches that search.',
+                  view.search.trim().isNotEmpty
+                      ? 'No customer matches that search.'
+                      : view.placeMode
+                          ? 'Everyone in this place already has a result, or nobody here is on the list.'
+                          : 'Everyone on this day already has a result, or the list is empty.',
                 ),
               ),
             for (final row in view.rows)
               ListTile(
                 key: Key('call_customer_${row.customerId}'),
                 title: Text(row.name),
-                subtitle: Text(
-                  row.blockedForMe
-                      ? dayClaimBlockedLine(heldBy: row.heldBy, heldByMe: false)
-                      : row.missedLastWeek && !row.calledThisWeek
-                          ? 'Missed last week · first priority'
-                          : (row.place.isEmpty ? 'Open to record the call' : row.place),
-                ),
+                subtitle: Text(_rowSubtitle(row, placeMode: view.placeMode)),
                 trailing: row.blockedForMe
                     ? const Text('Blocked')
                     : row.callLaterDue
@@ -695,4 +701,140 @@ String _dayHeader(CallBookSummary summary, int weekday) {
   final extra = day.subCounties.length - 8;
   final places = extra > 0 ? '$shown +$extra more' : shown;
   return name.isEmpty ? places : '$name · $places';
+}
+
+/// Second line of a customer tile on the call list.
+///
+/// [row] is a call-book row. [placeMode] true puts the scheduled weekday in
+/// front of the place, because the list then spans every day. Never includes
+/// a phone number.
+String _rowSubtitle(CallBookRow row, {required bool placeMode}) {
+  if (row.blockedForMe) {
+    return dayClaimBlockedLine(heldBy: row.heldBy, heldByMe: false);
+  }
+  if (row.missedLastWeek && !row.calledThisWeek) {
+    return 'Missed last week · first priority';
+  }
+  if (row.place.isEmpty) return 'Open to record the call';
+  if (placeMode) return '${callWeekdayLabel(row.weekday)} · ${row.place}';
+  return row.place;
+}
+
+/// County and sub-county pickers for the place filter.
+///
+/// [view] supplies the chosen place and the server's list of places. Choosing
+/// a county clears the sub-county, and the sub-county picker stays off until a
+/// county is chosen. Only names are shown here, never a phone number.
+class _PlaceFilter extends ConsumerWidget {
+  const _PlaceFilter({required this.view});
+
+  final CallBookView view;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final notifier = ref.read(callBookControllerProvider.notifier);
+    final counties = view.locations.map((item) => item.county).toList();
+    final countyValue = counties.contains(view.county) ? view.county : '';
+    final subs = subCountiesFor(view.locations, view.county);
+    final subValue = subs.contains(view.subCounty) ? view.subCounty : '';
+    final wards = wardsFor(view.locations, view.county, view.subCounty);
+    final wardValue = wards.contains(view.ward) ? view.ward : '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'County',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    key: const Key('call_county'),
+                    isExpanded: true,
+                    value: countyValue,
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('All counties')),
+                      for (final name in counties)
+                        DropdownMenuItem(value: name, child: Text(name)),
+                    ],
+                    onChanged: (value) => notifier.setCounty(value ?? ''),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Sub-county',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    key: const Key('call_sub_county'),
+                    isExpanded: true,
+                    value: subValue,
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('All sub-counties')),
+                      for (final name in subs)
+                        DropdownMenuItem(value: name, child: Text(name)),
+                    ],
+                    onChanged: view.county.isEmpty
+                        ? null
+                        : (value) => notifier.setSubCounty(value ?? ''),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        InputDecorator(
+          decoration: const InputDecoration(
+            labelText: 'Ward',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              key: const Key('call_ward'),
+              isExpanded: true,
+              value: wardValue,
+              items: [
+                const DropdownMenuItem(value: '', child: Text('All wards')),
+                for (final name in wards)
+                  DropdownMenuItem(value: name, child: Text(name)),
+              ],
+              onChanged: view.subCounty.isEmpty
+                  ? null
+                  : (value) => notifier.setWard(value ?? ''),
+            ),
+          ),
+        ),
+        if (view.placeMode)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Showing ${callPlaceLabel(view.county, view.subCounty, view.ward)} from every day.',
+                  key: const Key('call_place_label'),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+              TextButton(
+                key: const Key('call_place_clear'),
+                onPressed: () => notifier.setCounty(''),
+                child: const Text('All places'),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
 }

@@ -17,11 +17,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+/// Counties, sub-counties, and wards the place-filter fake offers.
+const _places = [
+  CallBookLocation(
+    county: 'Nairobi',
+    subCounties: ['Starehe', 'Westlands'],
+    wardsBySubCounty: {
+      'Starehe': ['Landimawe'],
+      'Westlands': ['Kangemi', 'Parklands'],
+    },
+  ),
+  CallBookLocation(
+    county: 'Kiambu',
+    subCounties: ['Kiambu Town'],
+    wardsBySubCounty: {'Kiambu Town': ['Ndumberi']},
+  ),
+];
+
 CallBookPageData _page({
   required List<CallBookRow> rows,
   int count = 1,
   int page = 1,
   int weekday = 0,
+  List<CallBookLocation> locations = const [],
 }) {
   return CallBookPageData(
     summary: CallBookSummary(
@@ -45,6 +63,7 @@ CallBookPageData _page({
     page: page,
     pageSize: kCallBookPageSize,
     results: rows,
+    locations: locations,
   );
 }
 
@@ -89,8 +108,11 @@ class _FakeApi extends CallBookApi {
 
   bool saved = false;
 
-  @override
   String lastSearch = '';
+
+  String lastCounty = '';
+  String lastSubCounty = '';
+  String lastWard = '';
 
   @override
   Future<Result<CallBookPageData>> fetch({
@@ -98,8 +120,14 @@ class _FakeApi extends CallBookApi {
     int page = 1,
     int pageSize = kCallBookPageSize,
     String search = '',
+    String county = '',
+    String subCounty = '',
+    String ward = '',
   }) async {
     lastSearch = search;
+    lastCounty = county;
+    lastSubCounty = subCounty;
+    lastWard = ward;
     if (search.trim().isNotEmpty) {
       return Success(_page(rows: [_row(id: 2, name: 'Called Shop', called: true)]));
     }
@@ -171,10 +199,53 @@ class _BlockedApi extends _FakeApi {
     int page = 1,
     int pageSize = kCallBookPageSize,
     String search = '',
+    String county = '',
+    String subCounty = '',
+    String ward = '',
   }) async {
     return Success(_page(rows: [
       _row(id: 9, name: 'Held Shop', heldBy: 'Mercy'),
     ]));
+  }
+}
+
+/// Place-filter fake: records each request and answers with places.
+///
+/// Without a county, sub-county, or ward it returns the day list. With one,
+/// it returns both called and not-called customers from different weekdays.
+class _PlaceApi extends _FakeApi {
+  final List<String> placeCalls = [];
+
+  @override
+  Future<Result<CallBookPageData>> fetch({
+    required int weekday,
+    int page = 1,
+    int pageSize = kCallBookPageSize,
+    String search = '',
+    String county = '',
+    String subCounty = '',
+    String ward = '',
+  }) async {
+    placeCalls.add('$county|$subCounty|$ward|$page|$weekday');
+    lastCounty = county;
+    lastSubCounty = subCounty;
+    lastWard = ward;
+    final inPlace = county.isNotEmpty || subCounty.isNotEmpty || ward.isNotEmpty;
+    if (!inPlace) {
+      return Success(_page(
+        rows: [_row(id: 1, name: 'Not Called Shop')],
+        count: 1,
+        locations: _places,
+      ));
+    }
+    return Success(_page(
+      rows: [
+        _row(id: 21, name: 'Westlands Shop'),
+        _row(id: 22, name: 'Called Westlands Shop', called: true),
+      ],
+      count: 2,
+      locations: _places,
+    ));
   }
 }
 
@@ -620,5 +691,312 @@ void main() {
       expect(result.isSuccess, isTrue);
     }
     expect(marks, 40);
+  });
+
+  test('unit: place filter parses counties and drops blank ones', () {
+    final book = CallBookPageData.fromJson({
+      'results': [],
+      'count': 0,
+      'locations': [
+        {'county': 'Nairobi', 'sub_counties': ['Westlands', '  ', 'Kasarani']},
+        {'county': '   ', 'sub_counties': ['Ghost']},
+        {'county': 'Kiambu'},
+      ],
+    });
+    expect(book.locations.map((item) => item.county), ['Nairobi', 'Kiambu']);
+    expect(book.locations.first.subCounties, ['Westlands', 'Kasarani']);
+    expect(book.locations.last.subCounties, isEmpty);
+  });
+
+  test('unit: sub-counties and place label follow the chosen county', () {
+    expect(subCountiesFor(_places, 'nairobi'), ['Starehe', 'Westlands']);
+    expect(subCountiesFor(_places, 'KIAMBU'), ['Kiambu Town']);
+    expect(subCountiesFor(_places, ''), isEmpty);
+    expect(subCountiesFor(_places, 'Mombasa'), isEmpty);
+    expect(callPlaceLabel('Nairobi', 'Westlands'), 'Nairobi · Westlands');
+    expect(callPlaceLabel('Nairobi'), 'Nairobi');
+    expect(callPlaceLabel('', ''), '');
+  });
+
+  test('security: place names are clipped and carry no phone field', () {
+    final location = CallBookLocation.fromJson({
+      'county': 'N' * 150,
+      'sub_counties': ['S' * 150],
+      'phone': '0718100001',
+    });
+    expect(location.county.length, 100);
+    expect(location.subCounties.single.length, 100);
+    expect(jsonEncode(location.subCounties).contains('0718'), isFalse);
+  });
+
+  test('stress: a hundred and fifty places are capped at one hundred', () {
+    final book = CallBookPageData.fromJson({
+      'results': [],
+      'count': 0,
+      'locations': [
+        for (var i = 0; i < 150; i++)
+          {
+            'county': 'County $i',
+            'sub_counties': [for (var j = 0; j < 150; j++) 'Sub $j'],
+          },
+      ],
+    });
+    expect(book.locations.length, 100);
+    expect(book.locations.first.subCounties.length, 100);
+  });
+
+  test('unit: place query sends county and sub-county, encoded', () async {
+    Uri? seen;
+    final tokens = InMemoryTokenStore();
+    await tokens.writeTokens(access: 'a', refresh: 'r');
+    final api = CallBookApi(
+      ApiClient(
+        env: const AppEnv(flavor: AppFlavor.dev, apiBaseUrl: 'http://example.com/api'),
+        tokenStore: tokens,
+        httpClient: MockClient((request) async {
+          seen = request.url;
+          return http.Response(jsonEncode({'results': [], 'count': 0}), 200);
+        }),
+      ),
+    );
+    final result = await api.fetch(
+      weekday: 3,
+      county: 'Nairobi',
+      subCounty: 'Westlands & Co',
+    );
+    expect(result.isSuccess, isTrue);
+    expect(seen!.queryParameters['county'], 'Nairobi');
+    expect(seen!.queryParameters['sub_county'], 'Westlands & Co');
+    expect(seen!.queryParameters['weekday'], '3');
+    expect(seen!.queryParameters['status'], 'not_called');
+  });
+
+  test('security: place text that looks like query syntax stays in one value', () async {
+    Uri? seen;
+    final tokens = InMemoryTokenStore();
+    await tokens.writeTokens(access: 'a', refresh: 'r');
+    final api = CallBookApi(
+      ApiClient(
+        env: const AppEnv(flavor: AppFlavor.dev, apiBaseUrl: 'http://example.com/api'),
+        tokenStore: tokens,
+        httpClient: MockClient((request) async {
+          seen = request.url;
+          return http.Response(jsonEncode({'results': [], 'count': 0}), 200);
+        }),
+      ),
+    );
+    await api.fetch(
+      weekday: 0,
+      county: 'Nairobi&weekday=4&status=all',
+    );
+    expect(seen!.queryParameters['county'], 'Nairobi&weekday=4&status=all');
+    expect(seen!.queryParameters['weekday'], '0');
+    expect(seen!.queryParameters['status'], 'not_called');
+    expect(seen!.queryParameters.containsKey('sub_county'), isFalse);
+  });
+
+  test('unit: a blank place is not sent and a long one is clipped', () async {
+    final queries = <Uri>[];
+    final tokens = InMemoryTokenStore();
+    await tokens.writeTokens(access: 'a', refresh: 'r');
+    final api = CallBookApi(
+      ApiClient(
+        env: const AppEnv(flavor: AppFlavor.dev, apiBaseUrl: 'http://example.com/api'),
+        tokenStore: tokens,
+        httpClient: MockClient((request) async {
+          queries.add(request.url);
+          return http.Response(jsonEncode({'results': [], 'count': 0}), 200);
+        }),
+      ),
+    );
+    await api.fetch(weekday: 0, county: '   ', subCounty: '');
+    await api.fetch(weekday: 0, county: 'A' * 150);
+    expect(queries.first.queryParameters.containsKey('county'), isFalse);
+    expect(queries.first.queryParameters.containsKey('sub_county'), isFalse);
+    expect(queries.last.queryParameters['county']!.length, 100);
+  });
+
+  test('unit: choosing a county clears the sub-county, resets the page, and reloads', () async {
+    final api = _PlaceApi();
+    final container = ProviderContainer(
+      overrides: [callBookApiProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(callBookControllerProvider.notifier);
+    await notifier.load();
+    await notifier.setCounty('Nairobi');
+    await notifier.setSubCounty('Westlands');
+    expect(container.read(callBookControllerProvider).subCounty, 'Westlands');
+
+    await notifier.setPage(2);
+    await notifier.setCounty('Kiambu');
+
+    final view = container.read(callBookControllerProvider);
+    expect(view.county, 'Kiambu');
+    expect(view.subCounty, isEmpty);
+    expect(view.page, 1);
+    expect(view.placeMode, isTrue);
+    expect(api.placeCalls.last, 'Kiambu|||1|0');
+  });
+
+  test('unit: choosing the same place again does not reload, and All places clears it', () async {
+    final api = _PlaceApi();
+    final container = ProviderContainer(
+      overrides: [callBookApiProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(callBookControllerProvider.notifier);
+    await notifier.load();
+    await notifier.setCounty('Nairobi');
+    final calls = api.placeCalls.length;
+    await notifier.setCounty('Nairobi');
+    expect(api.placeCalls.length, calls);
+    await notifier.setCounty('');
+    final view = container.read(callBookControllerProvider);
+    expect(view.placeMode, isFalse);
+    expect(view.subCounty, isEmpty);
+  });
+
+  test('security: a place name is clipped to one hundred characters in state', () async {
+    final api = _PlaceApi();
+    final container = ProviderContainer(
+      overrides: [callBookApiProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+    await container.read(callBookControllerProvider.notifier).setCounty('N' * 150);
+    expect(container.read(callBookControllerProvider).county.length, 100);
+  });
+
+  test('stress: sixty place changes end on the last choice, page one', () async {
+    final api = _PlaceApi();
+    final container = ProviderContainer(
+      overrides: [callBookApiProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(callBookControllerProvider.notifier);
+    await notifier.load();
+    for (var i = 0; i < 60; i++) {
+      await notifier.setCounty(i.isEven ? 'Nairobi' : 'Kiambu');
+      await notifier.setSubCounty(i.isEven ? 'Westlands' : 'Kiambu Town');
+    }
+    await notifier.setCounty('Kiambu');
+    await notifier.setSubCounty('Kiambu Town');
+    final view = container.read(callBookControllerProvider);
+    expect(view.county, 'Kiambu');
+    expect(view.subCounty, 'Kiambu Town');
+    expect(view.page, 1);
+    expect(api.placeCalls.last, 'Kiambu|Kiambu Town||1|0');
+  });
+
+  testWidgets('integration: place filter lists counties and shows every day in that place', (tester) async {
+    final api = _PlaceApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [callBookApiProvider.overrideWithValue(api)],
+        child: const MaterialApp(home: CallBookPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('call_county')), findsOneWidget);
+    expect(find.byKey(const Key('call_place_label')), findsNothing);
+    expect(find.byKey(const Key('call_day_0')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('call_county')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nairobi').last);
+    await tester.pumpAndSettle();
+
+    expect(api.lastCounty, 'Nairobi');
+    expect(find.text('Showing Nairobi from every day.'), findsOneWidget);
+    expect(find.byKey(const Key('call_day_0')), findsNothing);
+    expect(find.text('Westlands Shop'), findsOneWidget);
+    expect(find.text('Called Westlands Shop'), findsOneWidget);
+    expect(find.text('Monday · Landimawe, Starehe, Nairobi'), findsWidgets);
+    expect(find.textContaining('0718'), findsNothing);
+  });
+
+  testWidgets('corrected: sub-county and ward unlock in order', (tester) async {
+    final api = _PlaceApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [callBookApiProvider.overrideWithValue(api)],
+        child: const MaterialApp(home: CallBookPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final off = tester.widget<DropdownButton<String>>(
+      find.byKey(const Key('call_sub_county')),
+    );
+    expect(off.onChanged, isNull);
+    final wardOff = tester.widget<DropdownButton<String>>(
+      find.byKey(const Key('call_ward')),
+    );
+    expect(wardOff.onChanged, isNull);
+
+    await tester.tap(find.byKey(const Key('call_county')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nairobi').last);
+    await tester.pumpAndSettle();
+
+    final on = tester.widget<DropdownButton<String>>(
+      find.byKey(const Key('call_sub_county')),
+    );
+    expect(on.onChanged, isNotNull);
+    expect(
+      tester.widget<DropdownButton<String>>(find.byKey(const Key('call_ward'))).onChanged,
+      isNull,
+    );
+    await tester.tap(find.byKey(const Key('call_sub_county')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Westlands').last);
+    await tester.pumpAndSettle();
+    expect(api.lastCounty, 'Nairobi');
+    expect(api.lastSubCounty, 'Westlands');
+
+    final wardOn = tester.widget<DropdownButton<String>>(
+      find.byKey(const Key('call_ward')),
+    );
+    expect(wardOn.onChanged, isNotNull);
+    await tester.tap(find.byKey(const Key('call_ward')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Parklands').last);
+    await tester.pumpAndSettle();
+    expect(api.lastWard, 'Parklands');
+    expect(find.text('Showing Nairobi · Westlands · Parklands from every day.'), findsOneWidget);
+  });
+
+  testWidgets('unit: All places returns to the day schedule', (tester) async {
+    final api = _PlaceApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [callBookApiProvider.overrideWithValue(api)],
+        child: const MaterialApp(home: CallBookPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('call_county')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kiambu').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('call_day_0')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('call_place_clear')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('call_place_label')), findsNothing);
+    expect(find.byKey(const Key('call_day_0')), findsOneWidget);
+    expect(api.lastCounty, '');
+  });
+
+  testWidgets('module: no place filter is shown when the book offers no places', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [callBookApiProvider.overrideWithValue(_FakeApi())],
+        child: const MaterialApp(home: CallBookPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('call_county')), findsNothing);
+    expect(find.byKey(const Key('call_sub_county')), findsNothing);
+    expect(find.byKey(const Key('call_day_0')), findsOneWidget);
   });
 }

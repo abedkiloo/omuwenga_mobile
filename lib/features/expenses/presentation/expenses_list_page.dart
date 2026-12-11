@@ -16,6 +16,7 @@ import '../../approvals/application/approvals_controller.dart';
 import '../../auth/application/auth_controller.dart';
 import '../application/expenses_controller.dart';
 import '../domain/expense.dart';
+import 'expense_decisions_page.dart';
 
 
 String _todayIso() {
@@ -113,6 +114,16 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage> {
               child: const Text('Claim'),
             ),
           IconButton(
+            key: const Key('expenses_decisions'),
+            tooltip: 'Decisions',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ExpenseDecisionsPage(),
+              ),
+            ),
+            icon: const Icon(Icons.history),
+          ),
+          IconButton(
             key: const Key('expenses_refresh'),
             onPressed: () => ref.read(expensesProvider.notifier).load(),
             icon: const Icon(Icons.refresh),
@@ -137,6 +148,7 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage> {
                 for (final entry in [
                   const MapEntry('', 'All'),
                   const MapEntry('pending', 'Pending'),
+                  const MapEntry('pending_admin', 'Pending admin'),
                   const MapEntry('approved', 'Approved'),
                   const MapEntry('rejected', 'Rejected'),
                 ])
@@ -454,7 +466,9 @@ class _ExpenseDetailSheetState extends ConsumerState<_ExpenseDetailSheet> {
                     ),
                     const SizedBox(height: 8),
                   ],
-                  if (expense.isPending && canApprove && !expense.isClaim) ...[
+                  if (canApprove &&
+                      ((expense.isPending && !expense.isClaim) ||
+                          expense.isPendingAdmin)) ...[
                     Row(
                       children: [
                         Expanded(

@@ -6,6 +6,7 @@ import 'package:completebyte_pos_mobile/core/env/app_env.dart';
 import 'package:completebyte_pos_mobile/core/network/api_client.dart';
 import 'package:completebyte_pos_mobile/core/secure/token_store.dart';
 import 'package:completebyte_pos_mobile/core/theme/app_colors.dart';
+import 'package:completebyte_pos_mobile/features/approvals/domain/decision_row.dart';
 import 'package:completebyte_pos_mobile/features/approvals/presentation/approvals_page.dart';
 import 'package:completebyte_pos_mobile/features/auth/domain/auth_session.dart';
 import 'package:completebyte_pos_mobile/features/auth/domain/permission_set.dart';
@@ -294,5 +295,100 @@ void main() {
     await tester.tap(find.byKey(const Key('home_approvals')));
     await tester.pumpAndSettle();
     expect(find.text('approvals-body'), findsOneWidget);
+  });
+
+  testWidgets('Approvals Decisions tab skips sale decisions and defaults to today',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final requests = <Uri>[];
+    final tokens = InMemoryTokenStore();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...seedOverrides(_approver(), tokens: tokens),
+          apiClientProvider.overrideWith((ref) {
+            return ApiClient(
+              env: const AppEnv(
+                flavor: AppFlavor.dev,
+                apiBaseUrl: 'http://example.com/api',
+              ),
+              tokenStore: tokens,
+              httpClient: MockClient((request) async {
+                requests.add(request.url);
+                return http.Response(jsonEncode([]), 200);
+              }),
+            );
+          }),
+        ],
+        child: const MaterialApp(home: ApprovalsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('approvals_tab_decisions')));
+    await tester.pumpAndSettle();
+
+    final decisionCalls =
+        requests.where((u) => u.path.contains('my-decisions')).toList();
+    expect(decisionCalls, isNotEmpty);
+    final q = decisionCalls.last.queryParameters;
+    final today = isoDay(DateTime.now());
+    expect(q['date_from'], today);
+    expect(q['date_to'], today);
+    expect(q['exclude_action_type'], contains('sale_complete'));
+    expect(q['exclude_action_type'], contains('sale_refund'));
+    expect(q['exclude_action_type'], isNot(contains('debt_collection')));
+  });
+
+  testWidgets('Approvals shows a permission message when the user cannot approve',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final tokens = InMemoryTokenStore();
+    final cashier = AuthSession(
+      user: const AuthUser(id: 3, username: 'ann', firstName: 'Ann'),
+      profile: const UserProfileSnapshot(
+        role: 'cashier',
+        isSuperAdmin: false,
+        isAdmin: false,
+        isManager: false,
+      ),
+      permissions: PermissionSet(const [
+        PermissionGrant(module: 'sales', action: 'view'),
+      ]),
+      persona: AppPersona.cashier,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...seedOverrides(cashier, tokens: tokens),
+          apiClientProvider.overrideWith((ref) {
+            return ApiClient(
+              env: const AppEnv(
+                flavor: AppFlavor.dev,
+                apiBaseUrl: 'http://example.com/api',
+              ),
+              tokenStore: tokens,
+              httpClient: MockClient((request) async {
+                return http.Response(jsonEncode([]), 200);
+              }),
+            );
+          }),
+        ],
+        child: const MaterialApp(home: ApprovalsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'You do not have permission to approve sales, debt collections, or expenses.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('approvals_tab_decisions')), findsNothing);
   });
 }

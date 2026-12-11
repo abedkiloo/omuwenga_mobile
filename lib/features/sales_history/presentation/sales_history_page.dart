@@ -11,6 +11,7 @@ import '../../home/application/home_daily_controller.dart';
 import '../application/sales_history_controllers.dart';
 import '../domain/payment_status.dart';
 import '../domain/sale.dart';
+import 'sale_decisions_page.dart';
 import '../../../core/format/money.dart';
 
 class SalesHistoryPage extends ConsumerStatefulWidget {
@@ -173,6 +174,17 @@ class _SalesHistoryPageState extends ConsumerState<SalesHistoryPage> {
                   ),
                 ),
                 const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  key: const Key('sales_decisions'),
+                  tooltip: 'Sale decisions',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SaleDecisionsPage(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.history),
+                ),
+                const SizedBox(width: 4),
                 IconButton.filledTonal(
                   key: const Key('sales_refresh'),
                   tooltip: 'Refresh',

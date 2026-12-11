@@ -449,6 +449,115 @@ String callOutcomeLabel(String outcome) {
   }
 }
 
+/// One county, its sub-counties, and their wards, for the place filter.
+///
+/// Holds names only. [county] is 1–100 characters. [subCounties] has at most
+/// 100 names, each 1–100 characters. [wardsBySubCounty] maps each sub-county
+/// name to at most 100 ward names. Never a phone number.
+class CallBookLocation {
+  const CallBookLocation({
+    required this.county,
+    this.subCounties = const [],
+    this.wardsBySubCounty = const {},
+  });
+
+  final String county;
+  final List<String> subCounties;
+  final Map<String, List<String>> wardsBySubCounty;
+
+  factory CallBookLocation.fromJson(Map<String, dynamic> json) {
+    final rawSubs = json['sub_counties'];
+    final rawWards = json['wards_by_sub_county'];
+    final wardsMap = <String, List<String>>{};
+    if (rawWards is Map) {
+      for (final entry in rawWards.entries.take(100)) {
+        final subName = _clipName(entry.key);
+        if (subName.isEmpty || entry.value is! List) continue;
+        final list = [
+          for (final item in (entry.value as List).take(100))
+            if (_clipName(item).isNotEmpty) _clipName(item),
+        ];
+        if (list.isNotEmpty) wardsMap[subName] = list;
+      }
+    }
+    return CallBookLocation(
+      county: _clipName(json['county']),
+      subCounties: rawSubs is List
+          ? [
+              for (final item in rawSubs.take(100))
+                if (_clipName(item).isNotEmpty) _clipName(item),
+            ]
+          : const [],
+      wardsBySubCounty: wardsMap,
+    );
+  }
+}
+
+/// Parse the `locations` list, keeping at most 100 counties with a name.
+///
+/// [raw] is the JSON value. Anything that is not a list returns an empty list.
+List<CallBookLocation> _locationsFromJson(Object? raw) {
+  if (raw is! List) return const [];
+  final out = <CallBookLocation>[];
+  for (final item in raw.take(100)) {
+    if (item is! Map) continue;
+    final location = CallBookLocation.fromJson(Map<String, dynamic>.from(item));
+    if (location.county.isNotEmpty) out.add(location);
+  }
+  return out;
+}
+
+/// Trim a name to 100 characters. Null or blank becomes ''.
+String _clipName(Object? value) {
+  final text = (value ?? '').toString().trim();
+  return text.length > 100 ? text.substring(0, 100) : text;
+}
+
+/// Sub-county choices for [county] in the place filter.
+///
+/// [locations] holds at most 100 counties. [county] is 0–100 characters and
+/// matches ignoring case. Blank or unknown returns an empty list.
+List<String> subCountiesFor(List<CallBookLocation> locations, String county) {
+  final key = county.trim().toLowerCase();
+  if (key.isEmpty) return const [];
+  for (final item in locations) {
+    if (item.county.toLowerCase() == key) return item.subCounties;
+  }
+  return const [];
+}
+
+/// Ward choices for [subCounty] inside [county] in the place filter.
+///
+/// [locations] holds at most 100 counties. [county] and [subCounty] are 0–100
+/// characters each and match ignoring case. Blank or unknown returns [].
+List<String> wardsFor(
+  List<CallBookLocation> locations,
+  String county,
+  String subCounty,
+) {
+  final countyKey = county.trim().toLowerCase();
+  final subKey = subCounty.trim().toLowerCase();
+  if (countyKey.isEmpty || subKey.isEmpty) return const [];
+  for (final item in locations) {
+    if (item.county.toLowerCase() != countyKey) continue;
+    for (final entry in item.wardsBySubCounty.entries) {
+      if (entry.key.toLowerCase() == subKey) return entry.value;
+    }
+  }
+  return const [];
+}
+
+/// Short label for the chosen place, such as `Nairobi · Westlands · Parklands`.
+///
+/// [county], [subCounty], and [ward] are 0–100 characters each. Blank parts
+/// are skipped. Returns '' when all are blank.
+String callPlaceLabel(String county, [String subCounty = '', String ward = '']) {
+  return [county, subCounty, ward]
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty)
+      .join(' · ');
+}
+
 /// One server page of the book.
 class CallBookPageData {
   const CallBookPageData({
@@ -457,6 +566,7 @@ class CallBookPageData {
     required this.page,
     required this.pageSize,
     required this.results,
+    this.locations = const [],
   });
 
   final CallBookSummary summary;
@@ -464,6 +574,10 @@ class CallBookPageData {
   final int page;
   final int pageSize;
   final List<CallBookRow> results;
+
+  /// Counties and sub-counties for the place filter, 0–100 counties. Empty
+  /// when the location filter is switched off.
+  final List<CallBookLocation> locations;
 
   factory CallBookPageData.fromJson(Map<String, dynamic> json) {
     int asInt(Object? value) {
@@ -474,6 +588,7 @@ class CallBookPageData {
     final raw = json['results'];
     final summaryRaw = json['summary'];
     return CallBookPageData(
+      locations: _locationsFromJson(json['locations']),
       summary: summaryRaw is Map
           ? CallBookSummary.fromJson(Map<String, dynamic>.from(summaryRaw))
           : const CallBookSummary(

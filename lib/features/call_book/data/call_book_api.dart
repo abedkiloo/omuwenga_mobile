@@ -17,7 +17,7 @@ class CallBookApi {
 
   final ApiClient _client;
 
-  /// Load one day page, or a name, phone, or code search.
+  /// Load one day page, a place page, or a name, phone, or code search.
   ///
   /// [weekday] is 0–4. [page] is 1 or more. [pageSize] is clamped to 1–10.
   /// [search] is 0–100 characters. Blank keeps the uncalled list for that
@@ -25,25 +25,38 @@ class CallBookApi {
   /// customers already called. The request still sends `not_called`; the
   /// server ignores that filter while a search is present.
   ///
+  /// [county], [subCounty], and [ward] are 0–100 characters each. Any one set
+  /// turns on the place filter: the server then lists all matching customers
+  /// (both called and not called) from every weekday and ignores [weekday].
+  /// Blank values are not sent.
+  ///
   /// Returns the page, or a failure whose message has no added phone number.
   Future<Result<CallBookPageData>> fetch({
     required int weekday,
     int page = 1,
     int pageSize = kCallBookPageSize,
     String search = '',
+    String county = '',
+    String subCounty = '',
+    String ward = '',
   }) async {
     final safePage = page < 1 ? 1 : page;
     final safeSize = pageSize.clamp(1, kCallBookPageSize);
     final safeDay = weekday.clamp(0, 4);
-    final term = search.trim();
-    final safeTerm = term.length > 100 ? term.substring(0, 100) : term;
+    final term = _clipText(search);
+    final place = _clipText(county);
+    final sub = _clipText(subCounty);
+    final wardText = _clipText(ward);
     final query = [
       'scope=week',
       'status=not_called',
       'page=$safePage',
       'page_size=$safeSize',
       'weekday=$safeDay',
-      if (safeTerm.isNotEmpty) 'search=${Uri.encodeQueryComponent(safeTerm)}',
+      if (term.isNotEmpty) 'search=${Uri.encodeQueryComponent(term)}',
+      if (place.isNotEmpty) 'county=${Uri.encodeQueryComponent(place)}',
+      if (sub.isNotEmpty) 'sub_county=${Uri.encodeQueryComponent(sub)}',
+      if (wardText.isNotEmpty) 'ward=${Uri.encodeQueryComponent(wardText)}',
     ].join('&');
     final response = await _client.get('sales/call-book/?$query');
     return _decode(response, CallBookPageData.fromJson);
@@ -133,6 +146,14 @@ class CallBookApi {
       return Failure('Could not open the call centre.');
     }
     return Success(parse(Map<String, dynamic>.from(decoded)));
+  }
+
+  /// Trim a filter value and cut it to 100 characters.
+  ///
+  /// [value] may be any text. Returns '' for blank input.
+  String _clipText(String value) {
+    final trimmed = value.trim();
+    return trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
   }
 
   /// Accept a 2xx body and ignore its payload.

@@ -15,6 +15,9 @@ class CallBookView {
     this.weekday = 0,
     this.page = 1,
     this.search = '',
+    this.county = '',
+    this.subCounty = '',
+    this.ward = '',
     this.loading = false,
     this.error = '',
     this.booted = false,
@@ -29,6 +32,15 @@ class CallBookView {
   final int weekday;
   final int page;
   final String search;
+
+  /// Chosen county for the place filter, 0–100 characters. Blank means none.
+  final String county;
+
+  /// Chosen sub-county inside [county], 0–100 characters. Blank means none.
+  final String subCounty;
+
+  /// Chosen ward inside [subCounty], 0–100 characters. Blank means none.
+  final String ward;
   final bool loading;
   final String error;
   final bool booted;
@@ -42,10 +54,16 @@ class CallBookView {
   final bool dayLogLoading;
   final String dayLogError;
 
-  /// Customers on this page. A search keeps called customers in the list.
+  /// True when a county, sub-county, or ward is chosen. The list then spans every day.
+  bool get placeMode => county.isNotEmpty || subCounty.isNotEmpty || ward.isNotEmpty;
+
+  /// Counties and sub-counties offered by the server. Empty when the feature is off.
+  List<CallBookLocation> get locations => book?.locations ?? const [];
+
+  /// Customers on this page. Search and place mode keep called customers in the list.
   List<CallBookRow> get rows {
     final results = book?.results ?? const <CallBookRow>[];
-    if (search.trim().isNotEmpty) return results;
+    if (search.trim().isNotEmpty || placeMode) return results;
     return visibleCallRows(results);
   }
 
@@ -61,6 +79,9 @@ class CallBookView {
     int? weekday,
     int? page,
     String? search,
+    String? county,
+    String? subCounty,
+    String? ward,
     bool? loading,
     String? error,
     bool? booted,
@@ -76,6 +97,9 @@ class CallBookView {
       weekday: weekday ?? this.weekday,
       page: page ?? this.page,
       search: search ?? this.search,
+      county: county ?? this.county,
+      subCounty: subCounty ?? this.subCounty,
+      ward: ward ?? this.ward,
       loading: loading ?? this.loading,
       error: error ?? this.error,
       booted: booted ?? this.booted,
@@ -107,6 +131,9 @@ class CallBookController extends Notifier<CallBookView> {
           weekday: requestedDay,
           page: requestedPage,
           search: state.search,
+          county: state.county,
+          subCounty: state.subCounty,
+          ward: state.ward,
         );
     await result.when(
       success: (book) async {
@@ -167,6 +194,49 @@ class CallBookController extends Notifier<CallBookView> {
     final next = trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
     if (next == state.search) return;
     state = state.copyWith(search: next, page: 1, booted: true);
+    await load();
+  }
+
+  /// Choose a county for the place filter, or '' for all counties.
+  ///
+  /// [value] is trimmed to 100 characters. Changing the county clears the
+  /// sub-county and ward, and goes back to page 1. Choosing the same county
+  /// does nothing.
+  ///
+  /// Returns when that place has loaded.
+  Future<void> setCounty(String value) async {
+    final trimmed = value.trim();
+    final next = trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
+    if (next == state.county) return;
+    state = state.copyWith(county: next, subCounty: '', ward: '', page: 1, booted: true);
+    await load();
+  }
+
+  /// Choose a sub-county inside the chosen county, or '' for all of them.
+  ///
+  /// [value] is trimmed to 100 characters. Clears the ward and goes back to
+  /// page 1. Choosing the same sub-county does nothing.
+  ///
+  /// Returns when that place has loaded.
+  Future<void> setSubCounty(String value) async {
+    final trimmed = value.trim();
+    final next = trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
+    if (next == state.subCounty) return;
+    state = state.copyWith(subCounty: next, ward: '', page: 1, booted: true);
+    await load();
+  }
+
+  /// Choose a ward inside the chosen sub-county, or '' for all of them.
+  ///
+  /// [value] is trimmed to 100 characters. Goes back to page 1. Choosing the
+  /// same ward does nothing.
+  ///
+  /// Returns when that place has loaded.
+  Future<void> setWard(String value) async {
+    final trimmed = value.trim();
+    final next = trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
+    if (next == state.ward) return;
+    state = state.copyWith(ward: next, page: 1, booted: true);
     await load();
   }
 

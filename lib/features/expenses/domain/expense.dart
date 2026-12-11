@@ -20,6 +20,7 @@ const kExpensePaymentMethods = <String, String>{
 
 const kExpenseStatuses = <String, String>{
   'pending': 'Pending',
+  'pending_admin': 'Pending admin',
   'approved': 'Approved',
   'rejected': 'Rejected',
   'paid': 'Paid',
@@ -106,6 +107,7 @@ class Expense {
   bool get hasImage => (imageUrl ?? '').trim().isNotEmpty;
 
   bool get isPending => status == 'pending';
+  bool get isPendingAdmin => status == 'pending_admin';
   bool get isRejected => status == 'rejected';
   bool get isVoided => status == 'voided';
   bool get isPosted => status == 'approved' || status == 'paid';
@@ -209,6 +211,8 @@ class ExpenseListFilters {
     this.dateFrom = '',
     this.dateTo = '',
     this.search = '',
+    this.decidedFrom = '',
+    this.decidedTo = '',
   });
 
   final String status;
@@ -218,6 +222,10 @@ class ExpenseListFilters {
   final String dateTo;
   final String search;
 
+  /// Decision-date bounds (when approved or sent back), `YYYY-MM-DD`.
+  final String decidedFrom;
+  final String decidedTo;
+
   ExpenseListFilters copyWith({
     String? status,
     String? categoryId,
@@ -225,6 +233,8 @@ class ExpenseListFilters {
     String? dateFrom,
     String? dateTo,
     String? search,
+    String? decidedFrom,
+    String? decidedTo,
   }) {
     return ExpenseListFilters(
       status: status ?? this.status,
@@ -233,6 +243,8 @@ class ExpenseListFilters {
       dateFrom: dateFrom ?? this.dateFrom,
       dateTo: dateTo ?? this.dateTo,
       search: search ?? this.search,
+      decidedFrom: decidedFrom ?? this.decidedFrom,
+      decidedTo: decidedTo ?? this.decidedTo,
     );
   }
 
@@ -252,6 +264,8 @@ class ExpenseListFilters {
     put('payment_method', paymentMethod);
     put('date_from', dateFrom);
     put('date_to', dateTo);
+    put('decided_from', decidedFrom);
+    put('decided_to', decidedTo);
     put('search', search);
     return q;
   }
