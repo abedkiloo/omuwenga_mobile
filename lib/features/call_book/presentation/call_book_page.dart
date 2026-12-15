@@ -104,16 +104,21 @@ class _CallBookPageState extends ConsumerState<CallBookPage> {
                 builder: (context) {
                   final String line;
                   if (view.placeMode) {
-                    line = '${view.total} customers in this place, on any day.';
+                    line =
+                        '${view.total} customers in this place, on any day. '
+                        '${summary.calledToday} recorded today.';
                   } else {
                     final dayCounts = callDayPlanCounts(summary, view.weekday);
                     final ticker = callDayPlanTicker(
                       dayCounts,
                       includeCallable: true,
                     );
+                    final recorded =
+                        '${summary.calledToday} recorded today';
                     line = ticker.isEmpty
-                        ? 'Recorded ${summary.called} of ${summary.callable}. ${view.total} still on this list.'
-                        : ticker;
+                        ? 'Recorded ${summary.called} of ${summary.callable}. '
+                            '${view.total} still on this list. $recorded'
+                        : '$ticker · $recorded';
                   }
                   return Text(
                     line,
@@ -639,6 +644,17 @@ class _DayCallLogPanel extends ConsumerWidget {
             ),
           ],
         ),
+        if (log != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '${log.count} called that day',
+              key: const Key('call_day_log_count'),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         if (view.dayLogError.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),

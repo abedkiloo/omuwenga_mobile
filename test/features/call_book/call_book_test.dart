@@ -265,6 +265,40 @@ void main() {
     expect(callDayPlanTicker(null), '');
   });
 
+  test('unit: summary parses called_today for calendar-day volume', () {
+    final summary = CallBookSummary.fromJson({
+      'is_call_day': true,
+      'weekday': 0,
+      'callable': 10,
+      'called': 4,
+      'not_called': 6,
+      'called_today': 7,
+      'days': const [],
+    });
+    expect(summary.calledToday, 7);
+  });
+
+  test('corrected: called_today stays separate from plan called', () {
+    final summary = CallBookSummary.fromJson({
+      'is_call_day': true,
+      'weekday': 0,
+      'callable': 2,
+      'called': 1,
+      'not_called': 1,
+      'called_today': 3,
+      'days': [
+        {
+          'weekday': 0,
+          'callable': 2,
+          'called': 1,
+          'not_called': 1,
+        },
+      ],
+    });
+    expect(summary.calledToday, 3);
+    expect(callDayPlanCounts(summary, 0)?.called, 1);
+  });
+
   test('corrected: ticker never includes a phone number', () {
     final line = callDayPlanTicker(
       const CallDayCount(weekday: 0, callable: 2, called: 1, notCalled: 1),
@@ -510,7 +544,10 @@ void main() {
     expect(find.text('Not Called Shop'), findsOneWidget);
     expect(find.text('Monday · Starehe'), findsOneWidget);
     expect(find.byKey(const Key('call_book_summary')), findsOneWidget);
-    expect(find.text('1 called · 1 not called · 2 on plan'), findsOneWidget);
+    expect(
+      find.text('1 called · 1 not called · 2 on plan · 0 recorded today'),
+      findsOneWidget,
+    );
     expect(find.text('Called Shop'), findsNothing);
     expect(find.text('Page 1 of 3'), findsOneWidget);
     await tester.tap(find.byKey(const Key('call_next_page')));

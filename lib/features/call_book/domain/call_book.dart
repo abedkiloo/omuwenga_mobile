@@ -102,6 +102,7 @@ class CallBookSummary {
     required this.notCalled,
     required this.days,
     this.missedLastWeek = 0,
+    this.calledToday = 0,
   });
 
   final bool isCallDay;
@@ -112,6 +113,9 @@ class CallBookSummary {
 
   /// Shops not called last week and still pending this week. 0–100000.
   final int missedLastWeek;
+
+  /// People marked on the Nairobi calendar day (in or out of plan). 0–100000.
+  final int calledToday;
   final List<CallDayCount> days;
 
   factory CallBookSummary.fromJson(Map<String, dynamic> json) {
@@ -128,6 +132,7 @@ class CallBookSummary {
       called: asInt(json['called']),
       notCalled: asInt(json['not_called']),
       missedLastWeek: asInt(json['missed_last_week']),
+      calledToday: asInt(json['called_today']),
       days: rawDays is List
           ? [
               for (final item in rawDays)
