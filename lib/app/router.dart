@@ -6,6 +6,8 @@ import '../features/approvals/presentation/approvals_page.dart';
 import '../features/daily_notes/presentation/daily_notes_page.dart';
 import '../features/appraisals/presentation/appraisals_page.dart';
 import '../features/payroll/presentation/payroll_page.dart';
+import '../features/leave/presentation/leave_page.dart';
+import '../features/leave/presentation/leave_settings_page.dart';
 import '../features/field_loads/presentation/field_loads_page.dart';
 import '../features/call_book/presentation/call_book_page.dart';
 import '../features/expenses/presentation/expenses_list_page.dart';
@@ -206,6 +208,16 @@ GoRouter createAppRouter({
       if (loc.startsWith(AppRoutes.payroll) &&
           !(permissions?.canViewPayroll ?? false)) {
         return AppRoutes.home;
+      }
+      if (loc.startsWith(AppRoutes.leaveSettings)) {
+        if (!(permissions?.canApproveLeave ?? false)) {
+          return AppRoutes.home;
+        }
+      } else if (loc.startsWith(AppRoutes.leave)) {
+        final session = auth.session;
+        final allowed = (permissions?.canRequestLeave ?? false) &&
+            (session?.features.isLeaveRequestsEnabled ?? true);
+        if (!allowed) return AppRoutes.home;
       }
       if (loc.startsWith(AppRoutes.appraisals) &&
           !(permissions?.canViewAppraisals ?? false)) {
@@ -411,6 +423,14 @@ GoRouter createAppRouter({
           GoRoute(
             path: AppRoutes.payroll,
             builder: (context, state) => const PayrollPage(),
+          ),
+          GoRoute(
+            path: AppRoutes.leave,
+            builder: (context, state) => const LeavePage(),
+          ),
+          GoRoute(
+            path: AppRoutes.leaveSettings,
+            builder: (context, state) => const LeaveSettingsPage(),
           ),
         ],
       ),

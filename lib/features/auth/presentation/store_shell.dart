@@ -137,6 +137,13 @@ List<_NavItem> _businessMoreNav({
           route: AppRoutes.payroll,
           key: Key('more_payroll'),
         ),
+      if (perms?.canRequestLeave ?? false)
+        const _NavItem(
+          label: 'Leave',
+          icon: Icons.event_available_outlined,
+          route: AppRoutes.leave,
+          key: Key('more_leave'),
+        ),
     ];
   }
   return [
@@ -216,6 +223,13 @@ List<_NavItem> _businessMoreNav({
         icon: Icons.receipt_long_outlined,
         route: AppRoutes.payroll,
         key: Key('more_payroll'),
+      ),
+    if (perms?.canRequestLeave ?? false)
+      const _NavItem(
+        label: 'Leave',
+        icon: Icons.event_available_outlined,
+        route: AppRoutes.leave,
+        key: Key('more_leave'),
       ),
     if ((perms?.canViewExpenses ?? false) ||
         (perms?.canClaimExpenses ?? false))

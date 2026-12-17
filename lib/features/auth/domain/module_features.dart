@@ -110,4 +110,8 @@ class ModuleFeatures {
 
   /// Staff claims for money they spent. On unless Module Settings turns it off.
   bool get isExpenseClaimsEnabled => isEnabled('expenses', 'employee_claims');
+
+  /// Day-off and sick-day requests. On unless Module Settings turns it off.
+  bool get isLeaveRequestsEnabled =>
+      isEnabled('employees', 'leave_requests');
 }

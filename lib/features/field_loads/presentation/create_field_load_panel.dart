@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../design_system/buttons/cb_primary_button.dart';
+import '../../../design_system/chrome/cb_commit_confirm.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../pos/application/pos_controllers.dart';
 import '../../pos/domain/cart.dart';
 import '../../pos/presentation/variant_picker_sheet.dart';
 import '../application/field_loads_controller.dart';
 import '../domain/field_load.dart';
+import '../domain/field_load_confirm.dart';
 
 /// Draft line while writing or revising a field load.
 class _DraftLine {
@@ -260,6 +262,14 @@ class _CreateFieldLoadPanelState extends ConsumerState<CreateFieldLoadPanel> {
   Future<void> _submit() async {
     final agentId = _agentId;
     if (agentId == null || _lines.isEmpty) return;
+    final ok = await showCommitConfirm(
+      context: context,
+      title: 'Save this field load?',
+      description: confirmSaveFieldLoadMessage(_lines.length),
+      confirmLabel: widget.revise == null ? 'Save field load' : 'Send again',
+      confirmKey: const Key('field_load_confirm_save'),
+    );
+    if (!ok || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;

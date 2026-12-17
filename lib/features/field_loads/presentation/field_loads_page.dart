@@ -5,12 +5,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/format/money.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../design_system/buttons/cb_primary_button.dart';
+import '../../../design_system/chrome/cb_commit_confirm.dart';
+import '../../../design_system/chrome/cb_filter_chip.dart';
+import '../../../design_system/chrome/cb_status_pill.dart';
+import '../../../design_system/chrome/cb_step_progress.dart';
+import '../../../design_system/chrome/cb_sticky_action_bar.dart';
 import '../../../design_system/chrome/cb_surface_card.dart';
 import '../../customers/application/customers_controllers.dart';
 import '../../customers/domain/customer.dart';
 import '../../pos/domain/sale_unit_price.dart';
 import '../application/field_loads_controller.dart';
 import '../domain/field_load.dart';
+import '../domain/field_load_confirm.dart';
+import '../domain/field_load_display.dart';
 import 'create_field_load_panel.dart';
 
 /// Field load on the phone.
@@ -33,7 +40,9 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   final _salePrice = <int, TextEditingController>{};
   CustomerSummary? _customer;
   String _payment = 'cash';
-  String _panel = 'stock';
+  /// list | detail | create | revise | sale | return
+  String _screen = 'list';
+  String _filter = 'all';
   /// Field sale sub-steps: customer → products → payment.
   String _salePhase = 'customer';
   bool _paidEdited = false;
@@ -58,34 +67,63 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
     return _returns.putIfAbsent(lineId, TextEditingController.new);
   }
 
-  /// True when the book allows writing and no load is still open or waiting.
-  bool _canStartNewLoad(FieldLoadsState state) {
-    if (!(state.book?.canIssue ?? false)) return false;
-    final loads = state.book?.loads ?? const <FieldLoad>[];
-    return !loads.any(
-      (row) => row.isOpen || row.isAwaitingIssue || row.isPending || row.isIssueRejected,
-    );
-  }
-
-  Future<void> _run(Future<String?> Function() work, String success) async {
+  Future<void> _run(
+    Future<String?> Function() work,
+    String success, {
+    bool leaveToList = false,
+  }) async {
     setState(() => _busy = true);
     final error = await work();
     if (!mounted) return;
     setState(() {
       _busy = false;
-      if (error == null) _panel = 'stock';
+      if (error == null) {
+        _screen = leaveToList ? 'list' : 'detail';
+      }
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(error ?? success)),
     );
   }
 
+  /// Ask for confirmation, then run the major field-load action.
+  Future<void> _confirmThenRun({
+    required String title,
+    required String description,
+    required String confirmLabel,
+    required Key confirmKey,
+    required Future<String?> Function() work,
+    required String success,
+    bool leaveToList = false,
+  }) async {
+    final ok = await showCommitConfirm(
+      context: context,
+      title: title,
+      description: description,
+      confirmLabel: confirmLabel,
+      confirmKey: confirmKey,
+    );
+    if (!ok || !mounted) return;
+    await _run(work, success, leaveToList: leaveToList);
+  }
+
+  void _openDetail(FieldLoad load) {
+    ref.read(fieldLoadsProvider.notifier).select(load.id);
+    setState(() => _screen = 'detail');
+  }
+
+  void _backToList() {
+    setState(() => _screen = 'list');
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(fieldLoadsProvider);
     final load = state.selected;
-    final selling = load != null && load.isOpen && _panel == 'sale';
-    final returning = load != null && load.isOpen && _panel == 'return';
+    final selling = load != null && load.isOpen && _screen == 'sale';
+    final returning = load != null && load.isOpen && _screen == 'return';
+    final onList = _screen == 'list';
+    final onDetail = _screen == 'detail' && load != null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -96,51 +134,98 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
             child: RefreshIndicator(
               onRefresh: () => ref.read(fieldLoadsProvider.notifier).load(),
               child: ListView(
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
                 children: [
-                  if (selling)
+                  if (_screen == 'create')
+                    CreateFieldLoadPanel(
+                      onDone: _backToList,
+                      onCancel: _backToList,
+                    )
+                  else if (_screen == 'revise' &&
+                      load != null &&
+                      load.isIssueRejected)
+                    CreateFieldLoadPanel(
+                      revise: load,
+                      onDone: () => setState(() => _screen = 'detail'),
+                      onCancel: () => setState(() => _screen = 'detail'),
+                    )
+                  else if (selling)
                     _saleStep(load)
                   else if (returning)
                     _returnStep(load)
+                  else if (onDetail)
+                    ..._detailStep(state, load)
                   else
-                    ..._stockStep(state, load),
+                    ..._listStep(state),
                 ],
               ),
             ),
           ),
-          if (load != null && load.isOpen && !selling && !returning)
+          if (onDetail && load.isOpen && !selling && !returning)
             _stockActions(load),
+          if (onList && (state.book?.canIssue ?? false))
+            CbStickyActionBar(
+              primaryKey: const Key('field_load_create'),
+              primaryLabel: 'New field load',
+              onPrimary:
+                  _busy ? null : () => setState(() => _screen = 'create'),
+              safeArea: false,
+            ),
         ],
       ),
     );
   }
 
-  List<Widget> _stockStep(FieldLoadsState state, FieldLoad? load) {
+  /// Filterable list of loads (web list view on the phone).
+  List<Widget> _listStep(FieldLoadsState state) {
     final theme = Theme.of(context);
-    if (_panel == 'create') {
-      return [
-        CreateFieldLoadPanel(
-          onDone: () => setState(() => _panel = 'stock'),
-          onCancel: () => setState(() => _panel = 'stock'),
-        ),
-      ];
-    }
-    if (_panel == 'revise' && load != null && load.isIssueRejected) {
-      return [
-        CreateFieldLoadPanel(
-          revise: load,
-          onDone: () => setState(() => _panel = 'stock'),
-          onCancel: () => setState(() => _panel = 'stock'),
-        ),
-      ];
-    }
+    final loads = state.book?.loads ?? const <FieldLoad>[];
+    final visible =
+        loads.where((row) => fieldLoadMatchesFilter(row, _filter)).toList();
+    final empty = fieldLoadFilters
+        .firstWhere(
+          (item) => item.$1 == _filter,
+          orElse: () => fieldLoadFilters.first,
+        )
+        .$3;
+
     return [
       Text('Field loads', style: theme.textTheme.titleLarge),
       const SizedBox(height: 4),
       Text(
-        'Write a load for approval, sell what you carry, then bring the rest back.',
-        style: theme.textTheme.bodyMedium,
+        'Stock your salespeople carry, from shop shelf to return.',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: AppColors.mutedForeground,
+        ),
+      ),
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 40,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: [
+            for (final item in fieldLoadFilters)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: CbFilterChip(
+                  key: Key('field_load_filter_${item.$1}'),
+                  label: item.$2,
+                  compact: true,
+                  selected: _filter == item.$1,
+                  onTap: () => setState(() => _filter = item.$1),
+                ),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'Loads that need someone to act come first.',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: AppColors.mutedForeground,
+        ),
       ),
       if (state.loading && state.book == null)
         const Padding(
@@ -150,292 +235,397 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
       if (state.error != null)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Text(state.error!, style: TextStyle(color: theme.colorScheme.error)),
-        ),
-      if (!state.loading && _canStartNewLoad(state)) ...[
-        if (load == null)
-          const Padding(
-            padding: EdgeInsets.only(top: 24),
-            child: Text('No load is out yet. Write one for the manager to approve.'),
+          child: Text(
+            state.error!,
+            style: TextStyle(color: theme.colorScheme.error),
           ),
-        const SizedBox(height: 16),
-        CbPrimaryButton(
-          key: const Key('field_load_create'),
-          label: 'Create field load',
-          onPressed: _busy ? null : () => setState(() => _panel = 'create'),
         ),
-      ],
-      if ((state.book?.loads.length ?? 0) > 1)
+      if (!state.loading && visible.isEmpty)
         Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: DropdownButton<int>(
-            isExpanded: true,
-            value: load?.id,
-            items: [
-              for (final item in state.book!.loads)
-                DropdownMenuItem(
-                  value: item.id,
-                  child: Text(
-                    '${item.reference.isEmpty ? item.agentName : item.reference} · ${_statusLabel(item.status)}',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            onChanged: (id) {
-              if (id == null) return;
-              setState(() => _panel = 'stock');
-              ref.read(fieldLoadsProvider.notifier).select(id);
-            },
+          padding: const EdgeInsets.only(top: 32),
+          child: Text(
+            empty,
+            key: const Key('field_load_list_empty'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: AppColors.mutedForeground,
+            ),
           ),
         ),
-      if (load != null) ...[
-        const SizedBox(height: 12),
-        _loadBanner(load),
-        const SizedBox(height: 16),
-        Text('My available stock', style: theme.textTheme.titleMedium),
-        for (final line in load.lines) ...[
-          const SizedBox(height: 8),
-          _stockCard(load, line),
-        ],
-        if (fieldLoadHasSales(load)) ...[
-          const SizedBox(height: 16),
-          Text('Sales on this load', style: theme.textTheme.titleMedium),
-          for (final sale in load.sales) ...[
-            const SizedBox(height: 6),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: Text(
-                sale.saleNumber.isEmpty ? 'Sale ${sale.id}' : sale.saleNumber,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                [
-                  if (sale.isAwaitingApproval) 'Waiting for manager approval',
-                  if (sale.customerName.isNotEmpty) sale.customerName,
-                  if (sale.paymentMethod.isNotEmpty) sale.paymentMethod,
-                ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: sale.isAwaitingApproval
-                    ? const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600)
-                    : null,
-              ),
-              trailing: Text(
-                formatKes(double.tryParse(sale.total) ?? 0, dropTrailingZeros: true),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ] else if (!load.isAwaitingIssue && !load.isIssueRejected) ...[
-          const SizedBox(height: 12),
-          Text(
-            fieldLoadNoSalesLabel(load),
-            key: const Key('field_load_no_sales_section'),
-            style: theme.textTheme.bodyMedium,
-          ),
-        ],
-        if (load.isAwaitingIssue && (state.book?.canApprove ?? false)) ...[
-          const SizedBox(height: 16),
-          const Text('Shop stock stays put until you approve these quantities.'),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.success),
-              onPressed: _busy
-                  ? null
-                  : () => _run(
-                        () => ref.read(fieldLoadsProvider.notifier).approveIssue(load.id),
-                        'Load approved. Those quantities have left the shop.',
-                      ),
-              child: const Text('Approve quantities'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: FilledButton(
-              key: const Key('field_load_send_back_issue'),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.warning),
-              onPressed: _busy
-                  ? null
-                  : () => _run(
-                        () => ref.read(fieldLoadsProvider.notifier).declineIssue(load.id),
-                        'Sent back to the sales person.',
-                      ),
-              child: const Text('Send the quantities back'),
-            ),
-          ),
-        ],
-        if (load.isAwaitingIssue && !(state.book?.canApprove ?? false)) ...[
-          const SizedBox(height: 16),
-          const Text('Waiting for a manager to approve these quantities. Shop stock has not moved yet.'),
-        ],
-        if (load.isIssueRejected) ...[
-          const SizedBox(height: 16),
-          if (load.reviewNote.isNotEmpty) Text(load.reviewNote),
-          if (state.book?.canIssue ?? false) ...[
-            const SizedBox(height: 8),
-            CbPrimaryButton(
-              key: const Key('field_load_revise'),
-              label: 'Correct and send again',
-              onPressed: _busy ? null : () => setState(() => _panel = 'revise'),
-            ),
-          ],
-        ],
-        if (load.isPending && (state.book?.canApprove ?? false)) ...[
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.success),
-              onPressed: _busy
-                  ? null
-                  : () => _run(
-                        () => ref.read(fieldLoadsProvider.notifier).accept(load.id),
-                        'Returns are back on the shelf.',
-                      ),
-              child: const Text('Approve reconciliation'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: FilledButton(
-              key: const Key('field_load_send_back_return'),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.warning),
-              onPressed: _busy
-                  ? null
-                  : () => _run(
-                        () => ref.read(fieldLoadsProvider.notifier).reject(load.id),
-                        'Sent back to be counted again.',
-                      ),
-              child: const Text('Send back for correction'),
-            ),
-          ),
-        ],
+      for (final row in visible) ...[
+        const SizedBox(height: 8),
+        _listRow(row),
       ],
     ];
   }
 
-  Widget _loadBanner(FieldLoad load) {
-    final theme = Theme.of(context);
-    final issued = _issuedLabel(load.issuedAt);
-    final who = [
-      load.agentName,
-      if (issued.isNotEmpty) 'Issued $issued',
-    ].join(' · ');
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(16),
-      ),
+  Widget _listRow(FieldLoad load) {
+    final shown = fieldLoadDisplayStatus(load);
+    final short = fieldLoadShortageUnits(load.lines);
+    final needsAction = shown == 'awaiting_issue' ||
+        shown == 'pending_review' ||
+        shown == 'shortage';
+    final pillVariant = switch (shown) {
+      'open' => CbStatusPillVariant.success,
+      'accepted' => CbStatusPillVariant.info,
+      'shortage' ||
+      'awaiting_issue' ||
+      'pending_review' ||
+      'issue_rejected' =>
+        CbStatusPillVariant.warning,
+      _ => CbStatusPillVariant.neutral,
+    };
+    return CbSurfaceCard(
+      key: Key('field_load_row_${load.id}'),
+      onTap: () => _openDetail(load),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Expanded(
-                child: Text(
-                  'MY CURRENT FIELD LOAD',
-                  maxLines: 2,
-                  style: TextStyle(
-                    color: AppColors.primaryForeground,
-                    fontSize: 12,
-                    letterSpacing: 0.4,
-                  ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      load.agentName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    Text(
+                      load.reference.isEmpty
+                          ? 'Load ${load.id}'
+                          : load.reference,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.mutedForeground,
+                          ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: load.isOpen ? AppColors.success : AppColors.soft,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  _statusLabel(load.displayStatus.isEmpty ? load.status : load.displayStatus),
-                  style: TextStyle(
-                    color: load.isOpen ? AppColors.primaryForeground : AppColors.foreground,
-                    fontSize: 12,
-                  ),
-                ),
+              CbStatusPill(
+                label: fieldLoadStatusLabel(shown, shortageUnits: short),
+                variant: pillVariant,
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
           Text(
-            load.reference.isEmpty ? 'Open load' : load.reference,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: AppColors.primaryForeground,
-              fontWeight: FontWeight.w800,
-            ),
+            fieldLoadCarryingLabel(load.lines),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-          Text(
-            who,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: AppColors.primaryForeground),
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: _bannerStat('${load.unitsTaken}', 'Units taken')),
-              const SizedBox(width: 8),
-              Expanded(child: _bannerStat('${load.unitsSold}', 'Units sold')),
+              Expanded(
+                child: Text(
+                  fieldLoadHasSales(load)
+                      ? 'Expected ${formatKes(double.tryParse(load.expected) ?? 0, dropTrailingZeros: true)}'
+                      : fieldLoadNoSalesLabel(load),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.mutedForeground,
+                      ),
+                ),
+              ),
+              Text(
+                fieldLoadNextStepLabel(shown),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: needsAction ? AppColors.warning : AppColors.primary,
+                  fontSize: 13,
+                ),
+              ),
             ],
           ),
-          if (!fieldLoadHasSales(load)) ...[
-            const SizedBox(height: 8),
-            Text(
-              fieldLoadNoSalesLabel(load),
-              key: const Key('field_load_no_sales'),
-              style: const TextStyle(
-                color: AppColors.primaryForeground,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _bannerStat(String value, String label) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: AppColors.primaryForeground,
-                fontWeight: FontWeight.w800,
-              ),
+  /// One load: stepper, bag, sales, manager actions.
+  List<Widget> _detailStep(FieldLoadsState state, FieldLoad load) {
+    final theme = Theme.of(context);
+    final shown = fieldLoadDisplayStatus(load);
+    final short = fieldLoadShortageUnits(load.lines);
+
+    return [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const Key('field_load_back_list'),
+          onPressed: _backToList,
+          icon: const Icon(Icons.arrow_back, size: 18),
+          label: const Text('Back to loads'),
         ),
-        Text(label, style: const TextStyle(color: AppColors.primaryForeground, fontSize: 13)),
+      ),
+      Text(
+        load.reference.isEmpty
+            ? 'My load · Load ${load.id}'
+            : 'My load · ${load.reference}',
+        style:
+            theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+      ),
+      Text(
+        [
+          load.agentName,
+          if (_issuedLabel(load.issuedAt).isNotEmpty)
+            'released ${_issuedLabel(load.issuedAt)}',
+        ].join(' · '),
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: AppColors.mutedForeground,
+        ),
+      ),
+      const SizedBox(height: 8),
+      CbStatusPill(
+        label: fieldLoadStatusLabel(shown, shortageUnits: short),
+        variant: shown == 'open'
+            ? CbStatusPillVariant.success
+            : shown == 'accepted'
+                ? CbStatusPillVariant.info
+                : CbStatusPillVariant.warning,
+      ),
+      const SizedBox(height: 12),
+      CbStepProgress(
+        key: const Key('field_load_lifecycle'),
+        labels: fieldLoadLifecycleLabels,
+        currentIndex: fieldLoadLifecycleIndex(load),
+      ),
+      const SizedBox(height: 8),
+      if (load.isOpen) ...[
+        Text('In my bag', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(
+          'Taken, sold, and what is still with you.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: AppColors.mutedForeground,
+          ),
+        ),
+        for (final line in load.lines) ...[
+          const SizedBox(height: 8),
+          _bagCard(load, line),
+        ],
+      ] else ...[
+        Text(
+          load.isAwaitingIssue || load.isIssueRejected
+              ? 'Quantities to approve'
+              : 'Stock accountability',
+          style: theme.textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          load.isAwaitingIssue
+              ? 'Shop stock stays on the shelf until a manager approves it.'
+              : 'Taken, sold, returned, and what is still missing.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: AppColors.mutedForeground,
+          ),
+        ),
+        for (final line in load.lines) ...[
+          const SizedBox(height: 8),
+          _accountabilityCard(load, line),
+        ],
       ],
-    );
+      if (short > 0 && (load.isPending || shown == 'shortage')) ...[
+        const SizedBox(height: 12),
+        Container(
+          key: const Key('field_load_shortage_banner'),
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFEF3C7),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+          ),
+          child: Text(
+            'Short by $short unit${short == 1 ? '' : 's'}. Missing stock is recorded against this load.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: AppColors.warning,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+      if (fieldLoadHasSales(load)) ...[
+        const SizedBox(height: 16),
+        Text('Sales on this load', style: theme.textTheme.titleMedium),
+        for (final sale in load.sales) ...[
+          const SizedBox(height: 6),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+              sale.saleNumber.isEmpty ? 'Sale ${sale.id}' : sale.saleNumber,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              [
+                if (sale.isAwaitingApproval) 'Waiting for manager approval',
+                if (sale.customerName.isNotEmpty) sale.customerName,
+                if (sale.paymentMethod.isNotEmpty) sale.paymentMethod,
+              ].join(' · '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: sale.isAwaitingApproval
+                  ? const TextStyle(
+                      color: AppColors.warning,
+                      fontWeight: FontWeight.w600,
+                    )
+                  : null,
+            ),
+            trailing: Text(
+              formatKes(
+                double.tryParse(sale.total) ?? 0,
+                dropTrailingZeros: true,
+              ),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ] else if (!load.isAwaitingIssue && !load.isIssueRejected) ...[
+        const SizedBox(height: 12),
+        Text(
+          fieldLoadNoSalesLabel(load),
+          key: const Key('field_load_no_sales'),
+          style: theme.textTheme.bodyMedium,
+        ),
+      ],
+      if (!load.isOpen && !load.isAwaitingIssue && !load.isIssueRejected) ...[
+        const SizedBox(height: 12),
+        Text(
+          'Money · expected ${formatKes(double.tryParse(load.expected) ?? 0, dropTrailingZeros: true)}'
+          ' · collected ${formatKes(double.tryParse(load.collected) ?? 0, dropTrailingZeros: true)}',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: AppColors.mutedForeground,
+          ),
+        ),
+      ],
+      if (load.isAwaitingIssue && (state.book?.canApprove ?? false)) ...[
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+            onPressed: _busy
+                ? null
+                : () => _confirmThenRun(
+                      title: 'Approve these units?',
+                      description:
+                          confirmApproveIssueMessage(load.lines.length),
+                      confirmLabel: 'Approve quantities',
+                      confirmKey: const Key('field_load_confirm_approve_issue'),
+                      work: () => ref
+                          .read(fieldLoadsProvider.notifier)
+                          .approveIssue(load.id),
+                      success:
+                          'Load approved. Those quantities have left the shop.',
+                      leaveToList: true,
+                    ),
+            child: const Text('Approve quantities'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton(
+            key: const Key('field_load_send_back_issue'),
+            onPressed: _busy
+                ? null
+                : () => _run(
+                      () => ref
+                          .read(fieldLoadsProvider.notifier)
+                          .declineIssue(load.id),
+                      'Sent back to the sales person.',
+                      leaveToList: true,
+                    ),
+            child: const Text('Send back'),
+          ),
+        ),
+      ],
+      if (load.isAwaitingIssue && !(state.book?.canApprove ?? false)) ...[
+        const SizedBox(height: 16),
+        const Text(
+          'Waiting for a manager to approve these quantities. Shop stock has not moved yet.',
+        ),
+      ],
+      if (load.isIssueRejected) ...[
+        const SizedBox(height: 16),
+        if (load.reviewNote.isNotEmpty) Text(load.reviewNote),
+        if (state.book?.canIssue ?? false) ...[
+          const SizedBox(height: 8),
+          CbPrimaryButton(
+            key: const Key('field_load_revise'),
+            label: 'Correct and send again',
+            onPressed:
+                _busy ? null : () => setState(() => _screen = 'revise'),
+          ),
+        ],
+      ],
+      if (load.isPending && (state.book?.canApprove ?? false)) ...[
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+            onPressed: _busy
+                ? null
+                : () {
+                    final shortage = short > 0;
+                    _confirmThenRun(
+                      title: shortage
+                          ? 'Approve mismatched return?'
+                          : 'Approve this return?',
+                      description: confirmAcceptReturnMessage(
+                        itemCount: load.lines.length,
+                        hasMismatchOrShortage: shortage,
+                      ),
+                      confirmLabel: shortage
+                          ? 'Approve anyway'
+                          : 'Approve reconciliation',
+                      confirmKey: const Key('field_load_confirm_accept'),
+                      work: () =>
+                          ref.read(fieldLoadsProvider.notifier).accept(load.id),
+                      success: 'Returns are back on the shelf.',
+                      leaveToList: true,
+                    );
+                  },
+            child: const Text('Approve reconciliation'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton(
+            key: const Key('field_load_send_back_return'),
+            onPressed: _busy
+                ? null
+                : () => _run(
+                      () =>
+                          ref.read(fieldLoadsProvider.notifier).reject(load.id),
+                      'Sent back to be counted again.',
+                      leaveToList: true,
+                    ),
+            child: const Text('Send back to recount'),
+          ),
+        ),
+      ],
+    ];
   }
 
-  /// One product in the bag.
-  ///
-  /// [load] is the open or closed load. [line] is one product on it.
-  /// [selectable] is false on the sale step, where each product has its own
-  /// quantity. A selectable card with stock opens that sale.
-  ///
-  /// Returns the card.
-  Widget _stockCard(FieldLoad load, FieldLoadLine line, {bool selectable = true}) {
-    final canSell = selectable && load.isOpen && line.available > 0;
+  /// Open-load bag card: Taken / Sold / Left.
+  Widget _bagCard(FieldLoad load, FieldLoadLine line) {
+    final canSell = load.isOpen && line.available > 0;
     return CbSurfaceCard(
       onTap: canSell ? () => _openSale(load) : null,
       child: Column(
@@ -447,38 +637,76 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(child: Text('Taken: ${line.taken}')),
-              Text('Sold: ${line.sold}'),
+              Expanded(child: Text('Sold: ${line.sold}')),
+              Expanded(
+                child: Text(
+                  'Left: ${line.available}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Available: ${line.available}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.success,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text('${_unitPrice(line.unitPrice)}/unit'),
-            ],
+          Text('${_unitPrice(line.unitPrice)}/unit'),
+        ],
+      ),
+    );
+  }
+
+  /// Non-open accountability card: Taken / Sold / Returning / Check.
+  Widget _accountabilityCard(FieldLoad load, FieldLoadLine line) {
+    final returned = line.returned;
+    final check = fieldLoadReturnCheckLabel(
+      taken: line.taken,
+      sold: line.sold,
+      returned: returned,
+    );
+    final checkColor = check == 'Adds up'
+        ? AppColors.success
+        : check == "Doesn't add up"
+            ? AppColors.warning
+            : AppColors.mutedForeground;
+    return CbSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            line.productName,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
-          LinearProgressIndicator(
-            minHeight: 6,
-            value: line.taken == 0 ? 0 : (line.available / line.taken).clamp(0, 1),
-            color: AppColors.success,
-            backgroundColor: AppColors.soft,
+          Row(
+            children: [
+              Expanded(child: Text('Taken: ${line.taken}')),
+              Expanded(child: Text('Sold: ${line.sold}')),
+              Expanded(
+                child: Text(
+                  returned == null ? 'Returning: —' : 'Returning: $returned',
+                ),
+              ),
+            ],
           ),
+          const SizedBox(height: 6),
+          Text(
+            check,
+            style: TextStyle(color: checkColor, fontWeight: FontWeight.w700),
+          ),
+          if ((line.missing ?? 0) > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Missing: ${line.missing}',
+              style: const TextStyle(
+                color: AppColors.warning,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -498,7 +726,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
             children: [
               CbPrimaryButton(
                 key: const Key('field_load_sell'),
-                label: 'Record a field sale',
+                label: 'Sell from this load',
                 onPressed: _busy || !canSell ? null : () => _openSale(load),
               ),
               const SizedBox(height: 8),
@@ -508,7 +736,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                 child: OutlinedButton(
                   key: const Key('field_load_return'),
                   onPressed: _busy ? null : () => _openReturn(load),
-                  child: const Text('Return to shop'),
+                  child: const Text("I'm returning to shop"),
                 ),
               ),
             ],
@@ -910,47 +1138,113 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _stepTitle('Return to shop'),
-        const Text('Count what you brought back. Anything not sold and not returned stays missing.'),
+        CbStepProgress(
+          key: const Key('field_load_return_lifecycle'),
+          labels: fieldLoadLifecycleLabels,
+          currentIndex: fieldLoadLifecycleIndex(load, returning: true),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Count your bag and enter what you are bringing back.',
+        ),
+        Text(
+          'Sold comes from the sales recorded on this load.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.mutedForeground,
+              ),
+        ),
         for (final line in load.lines) ...[
           const SizedBox(height: 12),
-          Text(
-            line.productName,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          Text('Taken ${line.taken} · Sold ${line.sold} · Still out ${line.available}'),
-          TextField(
-            key: Key('return_${line.id}'),
-            controller: _controllerFor(line.id),
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(
-              labelText: 'Returned',
-              helperText: _missingCount(line) < 0
-                  ? 'That is more than the units still out.'
-                  : 'Missing ${_missingCount(line)}',
+          CbSurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  line.productName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: Text('Taken: ${line.taken}')),
+                    Expanded(child: Text('Sold: ${line.sold}')),
+                    Expanded(
+                      child: Text(
+                        fieldLoadReturnCheckLabel(
+                          taken: line.taken,
+                          sold: line.sold,
+                          returned: int.tryParse(_controllerFor(line.id).text),
+                        ),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: _missingCount(line) == 0
+                              ? AppColors.success
+                              : _controllerFor(line.id).text.trim().isEmpty
+                                  ? AppColors.mutedForeground
+                                  : AppColors.warning,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: Key('return_${line.id}'),
+                  controller: _controllerFor(line.id),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    labelText: 'Returning',
+                    helperText: _missingCount(line) < 0
+                        ? 'That is more than the units still out.'
+                        : _missingCount(line) == 0
+                            ? 'Adds up'
+                            : 'Missing ${_missingCount(line)}',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
             ),
-            onChanged: (_) => setState(() {}),
           ),
         ],
         const SizedBox(height: 12),
         CbPrimaryButton(
           key: const Key('field_load_submit_count'),
-          label: 'Submit physical count',
+          label: 'Send return to manager',
           onPressed: _busy || blocked
               ? null
-              : () => _run(
-                    () => ref.read(fieldLoadsProvider.notifier).submitReturn(
-                          loadId: load.id,
-                          lines: load.lines,
-                          returned: {
-                            for (final line in load.lines)
-                              line.id: int.tryParse(_controllerFor(line.id).text) ?? 0,
-                          },
-                        ),
-                    'Return count sent to the manager.',
-                  ),
+              : () {
+                  final mismatch =
+                      load.lines.any((line) => _missingCount(line) != 0);
+                  _confirmThenRun(
+                    title: mismatch
+                        ? 'Return counts do not match'
+                        : 'Send return to manager?',
+                    description: confirmSubmitReturnMessage(
+                      itemCount: load.lines.length,
+                      hasMismatch: mismatch,
+                    ),
+                    confirmLabel:
+                        mismatch ? 'Send return anyway' : 'Send return',
+                    confirmKey: const Key('field_load_confirm_return'),
+                    work: () =>
+                        ref.read(fieldLoadsProvider.notifier).submitReturn(
+                              loadId: load.id,
+                              lines: load.lines,
+                              returned: {
+                                for (final line in load.lines)
+                                  line.id: int.tryParse(
+                                        _controllerFor(line.id).text,
+                                      ) ??
+                                      0,
+                              },
+                            ),
+                    success: 'Return count sent to the manager.',
+                    leaveToList: true,
+                  );
+                },
         ),
       ],
     );
@@ -960,9 +1254,9 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
     return Row(
       children: [
         IconButton(
-          onPressed: () => setState(() => _panel = 'stock'),
+          onPressed: () => setState(() => _screen = 'detail'),
           icon: const Icon(Icons.arrow_back),
-          tooltip: 'Back to stock',
+          tooltip: 'Back to load',
         ),
         Expanded(
           child: Text(
@@ -1018,7 +1312,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
   /// Returns immediately after the step is shown.
   void _openSale(FieldLoad load) {
     setState(() {
-      _panel = 'sale';
+      _screen = 'sale';
       _salePhase = 'customer';
       _customer = null;
       _payment = 'cash';
@@ -1077,7 +1371,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
         controller.text = '${line.available}';
       }
     }
-    setState(() => _panel = 'return');
+    setState(() => _screen = 'return');
   }
 
   /// Sets the sale quantity for [line] and keeps the received amount in step.
@@ -1329,22 +1623,3 @@ String _moneyInput(double value) {
   return value.toStringAsFixed(2);
 }
 
-/// Staff label for a load status. Unknown values stay as the raw key.
-String _statusLabel(String status) {
-  switch (status) {
-    case 'shortage':
-      return 'Shortage';
-    case 'open':
-      return 'Open load';
-    case 'awaiting_issue':
-      return 'Waiting for manager';
-    case 'issue_rejected':
-      return 'Sent back';
-    case 'pending_review':
-      return 'Awaiting approval';
-    case 'accepted':
-      return 'Accepted';
-    default:
-      return status;
-  }
-}

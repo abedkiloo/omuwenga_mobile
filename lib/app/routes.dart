@@ -21,6 +21,8 @@ abstract final class AppRoutes {
   static const dailyNotes = '/daily-notes';
   static const appraisals = '/appraisals';
   static const payroll = '/payroll';
+  static const leave = '/leave';
+  static const leaveSettings = '/leave/settings';
   static const approvals = '/approvals';
   static const expenses = '/expenses';
   static const recordDelivery = '/inventory/delivery';

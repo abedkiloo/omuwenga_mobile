@@ -99,6 +99,12 @@ class PermissionSet {
   bool get canViewPayroll =>
       has('payroll', 'view_own') || has('payroll', 'view');
 
+  /// Ask for a day off or sick day (`employees.leave_request`).
+  bool get canRequestLeave => has('employees', 'leave_request');
+
+  /// Approve/decline leave and open leave settings (`employees.leave_approve`).
+  bool get canApproveLeave => has('employees', 'leave_approve');
+
   /// Record a stock delivery. Cost is still set later by a Super Admin.
   bool get canRecordDelivery => has('inventory', 'create');
 
