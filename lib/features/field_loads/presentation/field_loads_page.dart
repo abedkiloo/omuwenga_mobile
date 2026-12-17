@@ -178,6 +178,25 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
     );
   }
 
+
+  /// Keeps the 5-step lifecycle bar from overflowing narrow phones.
+  Widget _lifecycleBar(FieldLoad load, {bool returning = false, Key? key}) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final child = CbStepProgress(
+          key: key,
+          labels: fieldLoadLifecycleLabels,
+          currentIndex: fieldLoadLifecycleIndex(load, returning: returning),
+        );
+        if (constraints.maxWidth >= 380) return child;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: 420, child: child),
+        );
+      },
+    );
+  }
+
   /// Filterable list of loads (web list view on the phone).
   List<Widget> _listStep(FieldLoadsState state) {
     final theme = Theme.of(context);
@@ -392,11 +411,7 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
                 : CbStatusPillVariant.warning,
       ),
       const SizedBox(height: 12),
-      CbStepProgress(
-        key: const Key('field_load_lifecycle'),
-        labels: fieldLoadLifecycleLabels,
-        currentIndex: fieldLoadLifecycleIndex(load),
-      ),
+      _lifecycleBar(load, key: const Key('field_load_lifecycle')),
       const SizedBox(height: 8),
       if (load.isOpen) ...[
         Text('In my bag', style: theme.textTheme.titleMedium),
@@ -857,102 +872,130 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
           ),
           const SizedBox(height: 4),
           for (final line in selling) ...[
-            Text(line.productName, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(
-              'Available: ${line.available} · Retail ${_unitPrice(line.retailPrice)} · Wholesale ${_unitPrice(line.wholesalePrice)}',
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Text(
-                  'Charge',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppColors.mutedForeground,
+            CbSurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    line.productName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  Text(
+                    '${line.available} left · Retail ${_unitPrice(line.retailPrice)} · Wholesale ${_unitPrice(line.wholesalePrice)}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.mutedForeground,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: Key('field_load_price_${line.id}'),
+                          controller:
+                              _salePriceController(line.id, line.retailPrice),
+                          textAlign: TextAlign.right,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                            labelText: 'Charge',
+                          ),
+                          onChanged: (_) {
+                            if (!_paidEdited &&
+                                !fieldLoadPaymentIsDebt(_payment)) {
+                              setState(() {
+                                _paid.text =
+                                    _moneyInput(_basketTotal(selling));
+                              });
+                            } else {
+                              setState(() {});
+                            }
+                          },
+                        ),
                       ),
-                ),
-                const SizedBox(width: 4),
-                SizedBox(
-                  width: 88,
-                  child: TextField(
-                    key: Key('field_load_price_${line.id}'),
-                    controller: _salePriceController(line.id, line.retailPrice),
-                    textAlign: TextAlign.right,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                      labelText: 'Charge',
-                    ),
-                    onChanged: (_) {
-                      if (!_paidEdited && !fieldLoadPaymentIsDebt(_payment)) {
-                        setState(() {
-                          _paid.text = _moneyInput(_basketTotal(selling));
-                        });
-                      } else {
-                        setState(() {});
-                      }
-                    },
+                      TextButton(
+                        key: Key('field_load_price_retail_${line.id}'),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () {
+                          _salePriceController(line.id, line.retailPrice).text =
+                              _formatUnitPriceInput(line.retailPrice);
+                          setState(() {
+                            if (!_paidEdited &&
+                                !fieldLoadPaymentIsDebt(_payment)) {
+                              _paid.text = _moneyInput(_basketTotal(selling));
+                            }
+                          });
+                        },
+                        child: const Text('Retail'),
+                      ),
+                      TextButton(
+                        key: Key('field_load_price_wholesale_${line.id}'),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () {
+                          _salePriceController(line.id, line.retailPrice).text =
+                              _formatUnitPriceInput(line.wholesalePrice);
+                          setState(() {
+                            if (!_paidEdited &&
+                                !fieldLoadPaymentIsDebt(_payment)) {
+                              _paid.text = _moneyInput(_basketTotal(selling));
+                            }
+                          });
+                        },
+                        child: const Text('WS'),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 4),
-                TextButton(
-                  key: Key('field_load_price_retail_${line.id}'),
-                  onPressed: () {
-                    _salePriceController(line.id, line.retailPrice).text =
-                        _formatUnitPriceInput(line.retailPrice);
-                    setState(() {
-                      if (!_paidEdited && !fieldLoadPaymentIsDebt(_payment)) {
-                        _paid.text = _moneyInput(_basketTotal(selling));
-                      }
-                    });
-                  },
-                  child: const Text('Retail'),
-                ),
-                TextButton(
-                  key: Key('field_load_price_wholesale_${line.id}'),
-                  onPressed: () {
-                    _salePriceController(line.id, line.retailPrice).text =
-                        _formatUnitPriceInput(line.wholesalePrice);
-                    setState(() {
-                      if (!_paidEdited && !fieldLoadPaymentIsDebt(_payment)) {
-                        _paid.text = _moneyInput(_basketTotal(selling));
-                      }
-                    });
-                  },
-                  child: const Text('Wholesale'),
-                ),
-                const Spacer(),
-                _stepperButton(
-                  Icons.remove,
-                  () => _setQuantity(selling, line, _quantityFor(line) - 1),
-                ),
-                SizedBox(
-                  width: 64,
-                  child: TextField(
-                    key: Key('field_load_qty_${line.id}'),
-                    controller: _saleController(line.id),
-                    textAlign: TextAlign.center,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (_) => _setQuantity(
-                      selling,
-                      line,
-                      _quantityFor(line),
-                      fromField: true,
-                    ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _stepperButton(
+                        Icons.remove,
+                        () =>
+                            _setQuantity(selling, line, _quantityFor(line) - 1),
+                      ),
+                      SizedBox(
+                        width: 72,
+                        child: TextField(
+                          key: Key('field_load_qty_${line.id}'),
+                          controller: _saleController(line.id),
+                          textAlign: TextAlign.center,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                            labelText: 'Qty',
+                          ),
+                          onChanged: (_) => _setQuantity(
+                            selling,
+                            line,
+                            _quantityFor(line),
+                            fromField: true,
+                          ),
+                        ),
+                      ),
+                      _stepperButton(
+                        Icons.add,
+                        () =>
+                            _setQuantity(selling, line, _quantityFor(line) + 1),
+                      ),
+                    ],
                   ),
-                ),
-                _stepperButton(
-                  Icons.add,
-                  () => _setQuantity(selling, line, _quantityFor(line) + 1),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 12),
           ],
@@ -1138,10 +1181,10 @@ class _FieldLoadsPageState extends ConsumerState<FieldLoadsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _stepTitle('Return to shop'),
-        CbStepProgress(
+        _lifecycleBar(
+          load,
+          returning: true,
           key: const Key('field_load_return_lifecycle'),
-          labels: fieldLoadLifecycleLabels,
-          currentIndex: fieldLoadLifecycleIndex(load, returning: true),
         ),
         const SizedBox(height: 8),
         const Text(

@@ -217,6 +217,24 @@ bool sessionCanAdminReturnSale({
   return role == 'admin' || role == 'super_admin';
 }
 
+/// Shop settings (leave allowance, modules, store) — Admin / Super Admin only.
+///
+/// Mirrors web ``isAdminOrSuperAdminFromStorage`` / BE
+/// ``user_has_admin_checker_override``. Managers who only approve leave do not
+/// configure settings.
+bool sessionIsAdminOrSuperAdmin({
+  required UserProfileSnapshot profile,
+  bool isSuperuser = false,
+}) {
+  if (isSuperuser || profile.isSuperAdmin || profile.isAdmin) return true;
+  final role = profile.role.trim().toLowerCase();
+  if (role == 'admin' || role == 'super_admin') return true;
+  final name = (profile.roleDisplay ?? '').trim();
+  return name == 'Super Admin' ||
+      name == 'Admin' ||
+      name == 'Administrator';
+}
+
 /// Store Manager role (not admin / super admin).
 bool isStoreManagerProfile(UserProfileSnapshot profile) {
   if (profile.isSuperAdmin || profile.isAdmin) return false;

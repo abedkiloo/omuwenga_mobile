@@ -6,6 +6,7 @@ import '../../../app/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../design_system/design_system.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../auth/domain/persona.dart';
 import '../application/leave_controller.dart';
 import '../domain/leave.dart';
 import 'leave_day_detail_sheet.dart';
@@ -79,7 +80,11 @@ class _LeavePageState extends ConsumerState<LeavePage> {
   Widget build(BuildContext context) {
     final session = ref.watch(authControllerProvider).session;
     final canApprove = session?.permissions.canApproveLeave ?? false;
-    final canConfigure = session?.permissions.canApproveLeave ?? false;
+    final canConfigure = session != null &&
+        sessionIsAdminOrSuperAdmin(
+          profile: session.profile,
+          isSuperuser: session.user.isSuperuser,
+        );
     final enabled = session?.features.isLeaveRequestsEnabled ?? true;
     final state = ref.watch(leaveProvider);
     final theme = Theme.of(context);

@@ -13,9 +13,11 @@ const List<(String, String, String)> fieldLoadFilters = [
 ];
 
 /// Lifecycle stepper labels (Written → Closed). Exactly 5 steps.
+///
+/// Short labels so five steps fit a phone without horizontal overflow.
 const List<String> fieldLoadLifecycleLabels = [
   'Written',
-  'Manager count',
+  'Count',
   'In field',
   'Return',
   'Closed',

@@ -6,6 +6,7 @@ import '../../../app/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../design_system/design_system.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../auth/domain/persona.dart';
 import '../application/leave_controller.dart';
 
 /// Leave settings — shop allowance and per-person overrides only.
@@ -42,20 +43,22 @@ class _LeaveSettingsPageState extends ConsumerState<LeaveSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final canApprove =
-        ref.watch(authControllerProvider).session?.permissions.canApproveLeave ??
-            false;
+    final session = ref.watch(authControllerProvider).session;
+    final canConfigure = session != null &&
+        sessionIsAdminOrSuperAdmin(
+          profile: session.profile,
+          isSuperuser: session.user.isSuperuser,
+        );
     final state = ref.watch(leaveSettingsProvider);
     final theme = Theme.of(context);
 
-    if (!canApprove) {
+    if (!canConfigure) {
       return Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(title: const Text('Leave settings')),
         body: EmptyState(
           title: 'You cannot change leave rules',
-          message:
-              'Only managers and directors with leave approval can open settings.',
+          message: 'Only an Admin or Super Admin can open leave settings.',
           primaryLabel: 'Back to leave',
           onPrimary: () => context.go(AppRoutes.leave),
         ),

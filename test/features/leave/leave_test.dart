@@ -81,6 +81,33 @@ AuthSession leaveManagerSession() {
   );
 }
 
+AuthSession leaveAdminSession() {
+  return AuthSession(
+    user: const AuthUser(
+      id: 1,
+      username: 'admin',
+      firstName: 'Ada',
+      lastName: 'Admin',
+    ),
+    profile: const UserProfileSnapshot(
+      role: 'admin',
+      roleDisplay: 'Admin',
+      isSuperAdmin: false,
+      isAdmin: true,
+      isManager: false,
+    ),
+    permissions: PermissionSet(const [
+      PermissionGrant(module: 'employees', action: 'leave_request'),
+      PermissionGrant(module: 'employees', action: 'leave_approve'),
+      PermissionGrant(module: 'pos', action: 'view'),
+      PermissionGrant(module: 'sales', action: 'view'),
+      PermissionGrant(module: 'settings', action: 'view'),
+    ]),
+    persona: AppPersona.manager,
+    features: _leaveFeatures(),
+  );
+}
+
 Map<String, dynamic> _rowJson({
   int id = 4,
   int userId = 8,
@@ -175,6 +202,14 @@ void main() {
     expect(leaveStaffSession().permissions.canApproveLeave, isFalse);
     expect(leaveManagerSession().permissions.canApproveLeave, isTrue);
     expect(leaveManagerSession().features.isLeaveRequestsEnabled, isTrue);
+    expect(
+      sessionIsAdminOrSuperAdmin(profile: leaveManagerSession().profile),
+      isFalse,
+    );
+    expect(
+      sessionIsAdminOrSuperAdmin(profile: leaveAdminSession().profile),
+      isTrue,
+    );
   });
 
   test('LeaveApi list create decide coverage and decline note error', () async {
@@ -449,6 +484,23 @@ void main() {
     expect(decided, isTrue);
   });
 
+  testWidgets('manager cannot open leave settings', (tester) async {
+    final client = MockClient((request) async {
+      return http.Response('{}', 403, headers: {'content-type': 'application/json'});
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _leaveOverrides(leaveManagerSession(), client),
+        child: const MaterialApp(home: LeaveSettingsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('leave_settings_shop')), findsNothing);
+    expect(find.textContaining('Admin or Super Admin'), findsOneWidget);
+  });
+
   testWidgets('Leave settings saves shop days without approve buttons',
       (tester) async {
     final client = MockClient((request) async {
@@ -478,7 +530,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: _leaveOverrides(leaveManagerSession(), client),
+        overrides: _leaveOverrides(leaveAdminSession(), client),
         child: const MaterialApp(home: LeaveSettingsPage()),
       ),
     );

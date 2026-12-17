@@ -1,4 +1,3 @@
-import 'package:completebyte_pos_mobile/core/theme/app_colors.dart';
 import 'package:completebyte_pos_mobile/features/auth/domain/module_features.dart';
 import 'package:completebyte_pos_mobile/features/auth/domain/permission_set.dart';
 import 'package:completebyte_pos_mobile/features/auth/domain/persona.dart';
@@ -8,6 +7,12 @@ import 'package:completebyte_pos_mobile/features/field_loads/presentation/field_
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+Future<void> _openLoad(WidgetTester tester, {int id = 4}) async {
+  await tester.tap(find.byKey(Key('field_load_row_$id')));
+  await tester.pumpAndSettle();
+}
+
 
 FieldLoadBook _book({
   required String status,
@@ -36,6 +41,8 @@ FieldLoadBook _book({
             stillOut: 25,
             available: 25,
             unitPrice: '150.00',
+            wholesalePrice: '150.00',
+            retailPrice: '150.00',
           ),
         ],
       ),
@@ -298,13 +305,17 @@ void main() {
         child: const MaterialApp(home: FieldLoadsPage()),
       ),
     );
+    expect(find.byKey(const Key('field_load_filter_all')), findsOneWidget);
+    expect(find.text('In the field'), findsWidgets);
+    await _openLoad(tester);
     expect(find.text('Cups'), findsWidgets);
-    expect(find.textContaining('Available: 25'), findsOneWidget);
-    expect(find.text('Record a field sale'), findsOneWidget);
-    expect(find.text('Return to shop'), findsOneWidget);
-    await tester.tap(find.text('Return to shop'));
+    expect(find.textContaining('Left: 25'), findsOneWidget);
+    expect(find.byKey(const Key('field_load_lifecycle')), findsOneWidget);
+    expect(find.text('Sell from this load'), findsOneWidget);
+    expect(find.text("I'm returning to shop"), findsOneWidget);
+    await tester.tap(find.text("I'm returning to shop"));
     await tester.pumpAndSettle();
-    expect(find.text('Submit physical count'), findsOneWidget);
+    expect(find.text('Send return to manager'), findsOneWidget);
     expect(find.text('Approve reconciliation'), findsNothing);
     expect(find.textContaining('07'), findsNothing);
   });
@@ -323,7 +334,8 @@ void main() {
       ),
     );
     expect(find.byKey(const Key('field_load_create')), findsOneWidget);
-    expect(find.text('Create field load'), findsOneWidget);
+    expect(find.text('New field load'), findsOneWidget);
+    expect(find.byKey(const Key('field_load_list_empty')), findsOneWidget);
     expect(find.textContaining('07'), findsNothing);
   });
 
@@ -338,9 +350,10 @@ void main() {
         child: const MaterialApp(home: FieldLoadsPage()),
       ),
     );
+    await _openLoad(tester);
     expect(find.byKey(const Key('field_load_revise')), findsOneWidget);
     expect(find.text('Correct and send again'), findsOneWidget);
-    expect(find.text('Record a field sale'), findsNothing);
+    expect(find.text('Sell from this load'), findsNothing);
   });
 
   testWidgets('a manager can accept a load that is waiting', (tester) async {
@@ -354,17 +367,13 @@ void main() {
         child: const MaterialApp(home: FieldLoadsPage()),
       ),
     );
+    expect(find.text('Return to check'), findsWidgets);
+    await _openLoad(tester);
+    expect(find.text('Stock accountability'), findsOneWidget);
     expect(find.text('Approve reconciliation'), findsOneWidget);
-    expect(find.text('Send back for correction'), findsOneWidget);
+    expect(find.text('Send back to recount'), findsOneWidget);
     expect(find.byKey(const Key('field_load_send_back_return')), findsOneWidget);
-    final sendBack = tester.widget<FilledButton>(
-      find.byKey(const Key('field_load_send_back_return')),
-    );
-    expect(
-      sendBack.style?.backgroundColor?.resolve({}),
-      AppColors.warning,
-    );
-    expect(find.text('Record a field load sale'), findsNothing);
+    expect(find.text('Sell from this load'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -382,15 +391,16 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('Record a field sale'), findsOneWidget);
-    await tester.tap(find.text('Record a field sale'));
+    await _openLoad(tester);
+    expect(find.text('Sell from this load'), findsOneWidget);
+    await tester.tap(find.text('Sell from this load'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('field_load_sale_customer')), findsOneWidget);
     expect(find.text('Who is buying?'), findsOneWidget);
     expect(find.textContaining('Choose the customer first'), findsOneWidget);
     expect(find.byKey(const Key('field_load_sale_goods')), findsNothing);
     expect(find.text('Save sale'), findsNothing);
-    expect(find.text('My available stock'), findsNothing);
+    expect(find.text('In my bag'), findsNothing);
     await tester.tap(find.byKey(const Key('field_load_sale_continue_customer')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('field_load_sale_goods')), findsOneWidget);
@@ -407,7 +417,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('field_load_sale_goods')), findsOneWidget);
     expect(
-      find.text('Unit price cannot be below the selling price (150).'),
+      find.text('Unit price cannot be below wholesale (150).'),
       findsOneWidget,
     );
     await tester.enterText(find.byKey(const Key('field_load_price_1')), '150');
@@ -430,7 +440,8 @@ void main() {
         child: const MaterialApp(home: FieldLoadsPage()),
       ),
     );
-    await tester.tap(find.text('Record a field sale'));
+    await _openLoad(tester);
+    await tester.tap(find.text('Sell from this load'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('field_load_sale_customer')), findsOneWidget);
     expect(find.byKey(const Key('field_load_sale_pick_customer')), findsOneWidget);
@@ -442,7 +453,7 @@ void main() {
     expect(find.text('Step 2 of 3'), findsOneWidget);
     expect(find.byKey(const Key('field_load_qty_1')), findsOneWidget);
     expect(find.byKey(const Key('field_load_price_1')), findsOneWidget);
-    expect(find.textContaining('sell from'), findsOneWidget);
+    expect(find.textContaining('Wholesale'), findsWidgets);
   });
 
   testWidgets('corrected: open load with no sales shows empty-state copy', (tester) async {
@@ -486,6 +497,7 @@ void main() {
         child: const MaterialApp(home: FieldLoadsPage()),
       ),
     );
+    await _openLoad(tester);
     expect(find.byKey(const Key('field_load_no_sales')), findsOneWidget);
     expect(find.text('No sales yet on this load.'), findsWidgets);
     expect(find.textContaining('07'), findsNothing);
@@ -500,7 +512,8 @@ void main() {
         child: const MaterialApp(home: FieldLoadsPage()),
       ),
     );
-    await tester.tap(find.text('Record a field sale'));
+    await _openLoad(tester);
+    await tester.tap(find.text('Sell from this load'));
     await tester.pumpAndSettle();
     // Walk-in through customer step, then products, then debt without a name.
     await tester.tap(find.byKey(const Key('field_load_sale_continue_customer')));
@@ -517,6 +530,32 @@ void main() {
     expect(find.text('Choose a customer for a debt sale.'), findsOneWidget);
     expect(find.byKey(const Key('field_load_sale_customer')), findsOneWidget);
     expect(find.textContaining('07'), findsNothing);
+  });
+
+
+  testWidgets('module: list filters and opens detail with lifecycle stepper', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          fieldLoadsProvider.overrideWith(() => _ReadyLoads(_book(status: 'open'))),
+        ],
+        child: const MaterialApp(home: FieldLoadsPage()),
+      ),
+    );
+    expect(find.text('Field loads'), findsOneWidget);
+    expect(find.byKey(const Key('field_load_filter_open')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('field_load_filter_open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('field_load_row_4')), findsOneWidget);
+    await _openLoad(tester);
+    expect(find.byKey(const Key('field_load_lifecycle')), findsOneWidget);
+    expect(find.text('In my bag'), findsOneWidget);
+    expect(find.text('Written'), findsOneWidget);
+    expect(find.text('Count'), findsOneWidget);
+    expect(find.text('Closed'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('field_load_back_list')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('field_load_row_4')), findsOneWidget);
   });
 
   test('unit: pending field-load sale parses waiting status', () {
