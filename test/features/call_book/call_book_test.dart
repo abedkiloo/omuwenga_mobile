@@ -299,6 +299,31 @@ void main() {
     expect(callDayPlanCounts(summary, 0)?.called, 1);
   });
 
+  test('corrected: called_on_day drives ticker like day-log count', () {
+    final summary = CallBookSummary.fromJson({
+      'is_call_day': true,
+      'weekday': 0,
+      'callable': 2,
+      'called': 1,
+      'not_called': 1,
+      'called_today': 3,
+      'days': [
+        {
+          'weekday': 0,
+          'callable': 2,
+          'called': 1,
+          'not_called': 1,
+          'called_on_day': 3,
+        },
+      ],
+    });
+    final monday = callDayPlanCounts(summary, 0);
+    expect(monday?.called, 1);
+    expect(monday?.calledOnDay, 3);
+    expect(callDayRecordedCount(monday), 3);
+    expect(callDayPlanTicker(monday), '3 called · 1 not called');
+  });
+
   test('corrected: ticker never includes a phone number', () {
     final line = callDayPlanTicker(
       const CallDayCount(weekday: 0, callable: 2, called: 1, notCalled: 1),

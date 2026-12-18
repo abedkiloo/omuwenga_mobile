@@ -20,14 +20,26 @@ String callWeekdayLabel(int index) {
   return kCallWeekdays[index];
 }
 
-/// Day-plan ticker for one weekday: called vs still to call.
+/// Calendar-day volume for [day] (same as day-log ``count``).
+///
+/// Prefers [CallDayCount.calledOnDay]. Falls back to plan [CallDayCount.called]
+/// when older payloads omit the field. Never negative.
+int callDayRecordedCount(CallDayCount? day) {
+  if (day == null) return 0;
+  if (day.hasCalledOnDay) {
+    return day.calledOnDay < 0 ? 0 : day.calledOnDay;
+  }
+  return day.called < 0 ? 0 : day.called;
+}
+
+/// Day-plan ticker for one weekday: calendar-day called vs still to call.
 ///
 /// [day] is a planner row. When null, returns an empty string.
 /// [includeCallable] adds "· N on plan" when the day has people scheduled.
 /// Never includes a phone number.
 String callDayPlanTicker(CallDayCount? day, {bool includeCallable = false}) {
   if (day == null) return '';
-  final called = day.called < 0 ? 0 : day.called;
+  final called = callDayRecordedCount(day);
   final notCalled = day.notCalled < 0 ? 0 : day.notCalled;
   final base = '$called called · $notCalled not called';
   if (!includeCallable || day.callable <= 0) return base;
@@ -44,6 +56,8 @@ CallDayCount? callDayPlanCounts(CallBookSummary? summary, int weekday) {
     weekday: weekday,
     callable: 0,
     called: 0,
+    calledOnDay: 0,
+    hasCalledOnDay: false,
     notCalled: 0,
   );
 }
@@ -55,12 +69,23 @@ class CallDayCount {
     required this.callable,
     required this.called,
     required this.notCalled,
+    this.calledOnDay = 0,
+    this.hasCalledOnDay = false,
     this.subCounties = const [],
   });
 
   final int weekday;
   final int callable;
+
+  /// Plan coverage: shops scheduled that weekday already marked this week.
   final int called;
+
+  /// Calendar-day volume for that weekday's date (matches day-log ``count``).
+  final int calledOnDay;
+
+  /// True when the API included ``called_on_day`` (even when 0).
+  final bool hasCalledOnDay;
+
   final int notCalled;
 
   /// Sub-counties on this day, 0–40 names, each 1–100 characters.
@@ -82,10 +107,13 @@ class CallDayCount {
                     : item.toString().trim(),
           ]
         : const <String>[];
+    final hasOnDay = json.containsKey('called_on_day');
     return CallDayCount(
       weekday: asInt(json['weekday']).clamp(0, 4),
       callable: asInt(json['callable']),
       called: asInt(json['called']),
+      calledOnDay: asInt(json['called_on_day']),
+      hasCalledOnDay: hasOnDay,
       notCalled: asInt(json['not_called']),
       subCounties: places,
     );
