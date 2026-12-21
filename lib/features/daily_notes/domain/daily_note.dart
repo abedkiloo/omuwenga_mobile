@@ -278,6 +278,7 @@ List<DailyTaskItem> sortDailyTasks(Iterable<DailyTaskItem> tasks) {
   return rows;
 }
 
+/// Same gate as web `userMayViewAllDailyNotes` / `canAssignToOthers`.
 bool sessionCanAssignDailyNotes({
   required bool viewAll,
   bool isAdmin = false,
@@ -287,13 +288,51 @@ bool sessionCanAssignDailyNotes({
   return viewAll || isAdmin || isSuperAdmin || isSuperuser;
 }
 
+/// Shared assign / must-tick copy (keep in sync with web `dailyNotesAssignCopy.js`).
+const kAssignSectionLabel = 'Assign to';
+const kAssignModeSomeone = 'Someone';
+const kAssignModeRole = 'Everyone in a role';
+const kAssignModeEveryone = 'Everyone';
+const kAssignPersonPlaceholder = 'Select staff member…';
+const kAssignRolePlaceholder = 'Select role…';
+const kAssignEveryoneHint =
+    'Sends a copy to every active staff member in the system.';
+const kAssignHelper =
+    'Pick who should see and action this note. Optional for a personal journal; required when Must tick is on.';
+const kAssignStickyRequired =
+    'Must-tick notes need a person, a role, or everyone so someone can tick them.';
+const kAssignStickyValidation =
+    'Assign this note to a person, a role, or everyone.';
+const kMustTickLabel =
+    'Must tick — the person assigned cannot use the system until they tick this';
+const kMustTickSelf = 'This note will block you until you tick it.';
+
 String noteAudienceLabel(DailyNote note) {
   final role = note.assignedRoleName.trim();
   final person = note.assignedToName.trim();
-  if (role.isNotEmpty && person.isNotEmpty) return '$role · $person';
-  if (role.isNotEmpty) return role;
-  if (person.isNotEmpty) return person;
+  if (role.isNotEmpty && person.isNotEmpty) {
+    return 'Assigned to $role · $person';
+  }
+  if (role.isNotEmpty) return 'Assigned to $role';
+  if (person.isNotEmpty) return 'Assigned to $person';
   return '';
+}
+
+/// True when sticky notes for assigners have a concrete audience selected.
+bool stickyAssignAudienceSelected({
+  required bool isSticky,
+  required bool canAssign,
+  required bool assignToRole,
+  required bool assignToAll,
+  required bool allowEveryone,
+  int? assignedTo,
+  int? assignedRole,
+}) {
+  if (!isSticky || !canAssign) return true;
+  if (!assignToRole && !assignToAll && assignedTo != null) return true;
+  if (assignToRole && assignedRole != null) return true;
+  if (allowEveryone && assignToAll) return true;
+  return false;
 }
 
 int parseDaysCarriedOver(dynamic value) {

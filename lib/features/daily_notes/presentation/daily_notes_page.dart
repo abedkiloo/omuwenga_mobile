@@ -914,9 +914,11 @@ class _NoteEditorSheetState extends ConsumerState<_NoteEditorSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: ListView(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            children: [
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
               Text(
                 editing ? 'Edit note' : 'Add note',
                 style: Theme.of(context).textTheme.titleMedium,
@@ -1009,121 +1011,196 @@ class _NoteEditorSheetState extends ConsumerState<_NoteEditorSheet> {
                 key: const Key('daily_note_sticky'),
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Must tick'),
-                subtitle: const Text(
-                  'Blocks the person (or everyone in the role) until they tick it.',
-                ),
+                subtitle: const Text(kMustTickLabel),
                 value: _sticky,
                 onChanged: (v) => setState(() => _sticky = v),
               ),
               if (canAssign) ...[
-                const SizedBox(height: 4),
-                const Text('Assign to'),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ChoiceChip(
-                      key: const Key('daily_note_assign_person'),
-                      label: const Text('Someone'),
-                      selected: !_assignToRole && !_assignToAll,
-                      onSelected: (_) => setState(() {
-                        _assignToRole = false;
-                        _assignToAll = false;
-                        _assignedRole = null;
-                      }),
+                Container(
+                  key: const Key('daily_note_assign_section'),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
                     ),
-                    ChoiceChip(
-                      key: const Key('daily_note_assign_role'),
-                      label: const Text('A role'),
-                      selected: _assignToRole,
-                      onSelected: (_) => setState(() {
-                        _assignToRole = true;
-                        _assignToAll = false;
-                        _assignedTo = null;
-                      }),
-                    ),
-                    if (!editing)
-                      ChoiceChip(
-                        key: const Key('daily_note_assign_everyone'),
-                        label: const Text('Everyone'),
-                        selected: _assignToAll,
-                        onSelected: (_) => setState(() {
-                          _assignToAll = true;
-                          _assignToRole = false;
-                          _assignedTo = null;
-                          _assignedRole = null;
-                        }),
+                    borderRadius: BorderRadius.circular(8),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest
+                        .withValues(alpha: 0.35),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        _sticky ? '$kAssignSectionLabel *' : kAssignSectionLabel,
+                        style: Theme.of(context).textTheme.titleSmall,
                       ),
-                  ],
-                ),
-                if (!editing && _assignToAll)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Sends a copy to every active staff member in the system.',
-                    ),
-                  )
-                else if (!editing && !_assignToRole)
-                  DropdownButtonFormField<int?>(
-                    key: ValueKey('daily_note_assignee_${state.staff.length}'),
-                    initialValue: _assignedTo,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Person'),
-                    items: [
-                      const DropdownMenuItem<int?>(
-                        value: null,
-                        child: Text(
-                          'Select person…',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        kAssignHelper,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
                       ),
-                      for (final s in state.staff)
-                        DropdownMenuItem<int?>(
-                          value: s.id,
-                          child: Text(
-                            s.displayName,
-                            overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            key: const Key('daily_note_assign_person'),
+                            label: const Text(kAssignModeSomeone),
+                            selected: !_assignToRole && !_assignToAll,
+                            onSelected: (_) => setState(() {
+                              _assignToRole = false;
+                              _assignToAll = false;
+                              _assignedRole = null;
+                            }),
                           ),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => _assignedTo = v),
-                  )
-                else if (!editing)
-                  DropdownButtonFormField<int?>(
-                    key: ValueKey('daily_note_role_${state.roles.length}'),
-                    initialValue: _assignedRole,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Everyone with this role',
-                    ),
-                    items: [
-                      const DropdownMenuItem<int?>(
-                        value: null,
-                        child: Text(
-                          'Select role…',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                          ChoiceChip(
+                            key: const Key('daily_note_assign_role'),
+                            label: const Text(kAssignModeRole),
+                            selected: _assignToRole,
+                            onSelected: (_) => setState(() {
+                              _assignToRole = true;
+                              _assignToAll = false;
+                              _assignedTo = null;
+                            }),
+                          ),
+                          if (!editing)
+                            ChoiceChip(
+                              key: const Key('daily_note_assign_everyone'),
+                              label: const Text(kAssignModeEveryone),
+                              selected: _assignToAll,
+                              onSelected: (_) => setState(() {
+                                _assignToAll = true;
+                                _assignToRole = false;
+                                _assignedTo = null;
+                                _assignedRole = null;
+                              }),
+                            ),
+                        ],
                       ),
-                      for (final r in state.roles)
-                        DropdownMenuItem<int?>(
-                          value: r.id,
-                          child: Text(r.name, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 8),
+                      if (_assignToAll)
+                        const Text(kAssignEveryoneHint)
+                      else if (!_assignToRole) ...[
+                        Builder(
+                          builder: (context) {
+                            final staffIds = {
+                              for (final s in state.staff) s.id,
+                            };
+                            final currentOk =
+                                _assignedTo != null && staffIds.contains(_assignedTo);
+                            final existingName =
+                                widget.existing?.assignedToName.trim() ?? '';
+                            return DropdownButtonFormField<int?>(
+                              key: ValueKey(
+                                'daily_note_assignee_${state.staff.length}_$_assignedTo',
+                              ),
+                              initialValue: _assignedTo,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: kAssignModeSomeone,
+                              ),
+                              items: [
+                                const DropdownMenuItem<int?>(
+                                  value: null,
+                                  child: Text(
+                                    kAssignPersonPlaceholder,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (_assignedTo != null && !currentOk)
+                                  DropdownMenuItem<int?>(
+                                    value: _assignedTo,
+                                    child: Text(
+                                      existingName.isNotEmpty
+                                          ? existingName
+                                          : 'Staff #$_assignedTo',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                for (final s in state.staff)
+                                  DropdownMenuItem<int?>(
+                                    value: s.id,
+                                    child: Text(
+                                      s.displayName,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (v) => setState(() => _assignedTo = v),
+                            );
+                          },
+                        ),
+                      ] else
+                        Builder(
+                          builder: (context) {
+                            final roleIds = {
+                              for (final r in state.roles) r.id,
+                            };
+                            final currentOk = _assignedRole != null &&
+                                roleIds.contains(_assignedRole);
+                            final existingRole =
+                                widget.existing?.assignedRoleName.trim() ?? '';
+                            return DropdownButtonFormField<int?>(
+                              key: ValueKey(
+                                'daily_note_role_${state.roles.length}_$_assignedRole',
+                              ),
+                              initialValue: _assignedRole,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: kAssignModeRole,
+                              ),
+                              items: [
+                                const DropdownMenuItem<int?>(
+                                  value: null,
+                                  child: Text(
+                                    kAssignRolePlaceholder,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (_assignedRole != null && !currentOk)
+                                  DropdownMenuItem<int?>(
+                                    value: _assignedRole,
+                                    child: Text(
+                                      existingRole.isNotEmpty
+                                          ? existingRole
+                                          : 'Role #$_assignedRole',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                for (final r in state.roles)
+                                  DropdownMenuItem<int?>(
+                                    value: r.id,
+                                    child: Text(
+                                      r.name,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (v) =>
+                                  setState(() => _assignedRole = v),
+                            );
+                          },
+                        ),
+                      if (_sticky)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(kAssignStickyRequired),
                         ),
                     ],
-                    onChanged: (v) => setState(() => _assignedRole = v),
                   ),
-                if (_sticky)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Must-tick notes need a person, a role, or everyone so someone can tick them.',
-                    ),
-                  ),
+                ),
               ] else if (_sticky)
                 const Padding(
                   padding: EdgeInsets.only(top: 4),
-                  child: Text('This note will block you until you tick it.'),
+                  child: Text(kMustTickSelf),
                 ),
               if (state.error != null)
                 Padding(
@@ -1135,6 +1212,7 @@ class _NoteEditorSheetState extends ConsumerState<_NoteEditorSheet> {
                 ),
               const SizedBox(height: 16),
             ],
+            ),
           ),
         ),
         SafeArea(
@@ -1146,6 +1224,21 @@ class _NoteEditorSheetState extends ConsumerState<_NoteEditorSheet> {
               onPressed: state.acting
                   ? null
                   : () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      if (!stickyAssignAudienceSelected(
+                        isSticky: _sticky,
+                        canAssign: canAssign,
+                        assignToRole: _assignToRole,
+                        assignToAll: _assignToAll,
+                        allowEveryone: !editing,
+                        assignedTo: _assignedTo,
+                        assignedRole: _assignedRole,
+                      )) {
+                        messenger.showSnackBar(
+                          const SnackBar(content: Text(kAssignStickyValidation)),
+                        );
+                        return;
+                      }
                       final notifier = ref.read(dailyNotesProvider.notifier);
                       final ok = editing
                           ? await notifier.updateNote(

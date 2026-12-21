@@ -273,7 +273,7 @@ void main() {
             'assigned_role_name': 'Sales Personnel',
           }),
         ),
-        'Sales Personnel · Ann',
+        'Assigned to Sales Personnel · Ann',
       );
       expect(
         noteAudienceLabel(
@@ -290,8 +290,34 @@ void main() {
             assignedRoleName: 'Delivery Driver',
           ),
         ),
-        'Delivery Driver',
+        'Assigned to Delivery Driver',
       );
+      expect(
+        stickyAssignAudienceSelected(
+          isSticky: true,
+          canAssign: true,
+          assignToRole: false,
+          assignToAll: false,
+          allowEveryone: true,
+          assignedTo: null,
+          assignedRole: null,
+        ),
+        isFalse,
+      );
+      expect(
+        stickyAssignAudienceSelected(
+          isSticky: true,
+          canAssign: true,
+          assignToRole: false,
+          assignToAll: false,
+          allowEveryone: true,
+          assignedTo: 7,
+          assignedRole: null,
+        ),
+        isTrue,
+      );
+      expect(kAssignModeRole, 'Everyone in a role');
+      expect(kAssignSectionLabel, 'Assign to');
       expect(DailyTaskItem.fromJson(_taskJson()).title, 'Restock');
       expect(
         DailyStaffOption.fromJson({'id': 1, 'username': 'a'}).displayName,
@@ -686,6 +712,22 @@ void main() {
           if (request.url.path.contains('/tasks/')) {
             return http.Response(jsonEncode([]), 200);
           }
+          if (request.url.path.contains('/staff/')) {
+            return http.Response(
+              jsonEncode([
+                {'id': 7, 'username': 'ann', 'display_name': 'Ann Cash'},
+              ]),
+              200,
+            );
+          }
+          if (request.url.path.contains('/roles/')) {
+            return http.Response(
+              jsonEncode([
+                {'id': 3, 'name': 'Sales Personnel'},
+              ]),
+              200,
+            );
+          }
           if (request.method == 'POST') {
             return http.Response(
               jsonEncode(_noteJson(id: 12, sticky: false)),
@@ -707,14 +749,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('daily_notes_add')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('daily_note_assign_section')), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const Key('daily_note_assign_person')),
         200,
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.byKey(const Key('daily_note_assign_person')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('daily_note_assign_role')));
-      await tester.pumpAndSettle();
+      expect(find.text('Everyone in a role'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('daily_note_content')));
       await tester.enterText(
         find.byKey(const Key('daily_note_content')),
         'Quiet shift',
@@ -731,6 +774,22 @@ void main() {
         MockClient((request) async {
           if (request.url.path.contains('/tasks/')) {
             return http.Response(jsonEncode([]), 200);
+          }
+          if (request.url.path.contains('/staff/')) {
+            return http.Response(
+              jsonEncode([
+                {'id': 7, 'username': 'ann', 'display_name': 'Ann Cash'},
+              ]),
+              200,
+            );
+          }
+          if (request.url.path.contains('/roles/')) {
+            return http.Response(
+              jsonEncode([
+                {'id': 3, 'name': 'Sales Personnel'},
+              ]),
+              200,
+            );
           }
           if (request.method == 'PUT') {
             return http.Response(
@@ -789,11 +848,14 @@ void main() {
       expect(find.byKey(const Key('daily_note_edit')), findsOneWidget);
       await tester.tap(find.byKey(const Key('daily_note_edit')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('daily_note_assign_section')), findsOneWidget);
+      expect(find.text('Everyone in a role'), findsOneWidget);
+      expect(find.byKey(const Key('daily_note_assign_person')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('daily_note_content')));
       await tester.enterText(
         find.byKey(const Key('daily_note_content')),
         'Updated log',
       );
-      await tester.ensureVisible(find.byKey(const Key('daily_note_save')));
       await tester.ensureVisible(find.byKey(const Key('daily_note_save')));
       await tester.tap(find.byKey(const Key('daily_note_save')));
       await tester.pumpAndSettle();
@@ -804,6 +866,22 @@ void main() {
         MockClient((request) async {
           if (request.url.path.contains('/tasks/')) {
             return http.Response(jsonEncode([]), 200);
+          }
+          if (request.url.path.contains('/staff/')) {
+            return http.Response(
+              jsonEncode([
+                {'id': 7, 'username': 'ann', 'display_name': 'Ann Cash'},
+              ]),
+              200,
+            );
+          }
+          if (request.url.path.contains('/roles/')) {
+            return http.Response(
+              jsonEncode([
+                {'id': 3, 'name': 'Sales Personnel'},
+              ]),
+              200,
+            );
           }
           if (request.method == 'POST') {
             return http.Response(
@@ -839,6 +917,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('daily_note_assign_everyone')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('daily_note_content')));
       await tester.enterText(
         find.byKey(const Key('daily_note_content')),
         'All hands',
